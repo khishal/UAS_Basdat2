@@ -14,10 +14,14 @@ import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png'
 import markerShadow from 'leaflet/dist/images/marker-shadow.png'
 import L from 'leaflet'
 
-L.Icon.Default.mergeOptions({
-  iconRetinaUrl: markerIcon2x,
+const parkingIcon = new L.Icon({
   iconUrl: markerIcon,
+  iconRetinaUrl: markerIcon2x,
   shadowUrl: markerShadow,
+  iconSize: [25, 41],
+  iconAnchor: [12, 41],
+  popupAnchor: [1, -34],
+  shadowSize: [41, 41],
 })
 
 // Data lokasi parkir Banda Aceh.
@@ -320,6 +324,7 @@ function SearchPage({ isDark, toggleTheme }) {
                   <Marker
                     key={parking.id}
                     position={parking.position}
+                    icon={parkingIcon}
                   >
                     <Popup>
                       <strong>{parking.name}</strong>
