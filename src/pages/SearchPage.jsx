@@ -12,6 +12,7 @@ import {
 import markerIcon from 'leaflet/dist/images/marker-icon.png'
 import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png'
 import markerShadow from 'leaflet/dist/images/marker-shadow.png'
+import L from 'leaflet'
 
 L.Icon.Default.mergeOptions({
   iconRetinaUrl: markerIcon2x,
@@ -131,7 +132,7 @@ function MapController({ selectedParking }) {
 
 function SearchPage({ isDark, toggleTheme }) {
   const [search, setSearch] = useState('')
-  const [vehicle, setVehicle] = useState('motor')
+  const [vehicle, setVehicle] = useState('semua')
   const [area, setArea] = useState('semua')
   const [selectedParking, setSelectedParking] = useState(null)
 
@@ -148,8 +149,10 @@ function SearchPage({ isDark, toggleTheme }) {
 
       const matchesVehicle =
         vehicle === 'motor'
-          ? parking.motorcycle
-          : parking.car
+            ? parking.motorcycle === true
+            : vehicle === 'mobil'
+            ? parking.car === true
+            : true
 
       return matchesSearch && matchesArea && matchesVehicle
     })
@@ -184,6 +187,7 @@ function SearchPage({ isDark, toggleTheme }) {
             onChange={(e) => setVehicle(e.target.value)}
             className="rounded-xl border border-gray-300 bg-white px-4 py-3 dark:border-gray-700 dark:bg-gray-900"
           >
+            <option value="semua">Semua Kendaraan</option>
             <option value="motor">Sepeda Motor</option>
             <option value="mobil">Mobil</option>
           </select>
@@ -217,10 +221,12 @@ function SearchPage({ isDark, toggleTheme }) {
               </div>
             ) : (
               filteredLocations.map((parking) => {
-                const price =
-                  vehicle === 'motor'
-                    ? parking.priceMotor
-                    : parking.priceCar
+            const price =
+            vehicle === 'motor'
+                ? parking.priceMotor
+                : vehicle === 'mobil'
+                ? parking.priceCar
+                : null
 
                 return (
                     <button

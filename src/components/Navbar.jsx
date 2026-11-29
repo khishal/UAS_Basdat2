@@ -13,7 +13,7 @@ export default function Navbar({ isDark, toggleTheme }) {
         <div className="hidden md:flex items-center gap-8 text-sm font-medium text-gray-600 dark:text-gray-300">
           <Link to="/">Beranda</Link>
           <a href="#fitur">Fitur</a>
-          <a href="#parkir">Cari Parkir</a>
+          <Link to="search">Cari Parkir</Link>
         </div>
 
         <div className="flex items-center gap-4">
