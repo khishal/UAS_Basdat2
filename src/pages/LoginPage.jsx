@@ -1,6 +1,7 @@
 
 import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { apiRequest, mapUserFromApi, setToken } from '../api/client'
 
 export default function LoginPage() {
   const navigate = useNavigate()
@@ -11,68 +12,46 @@ export default function LoginPage() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
-  const handleLogin = (e) => {
+  const handleLogin = async (e) => {
     e.preventDefault()
     setError('')
     setLoading(true)
 
-    let users
     try {
-      users = JSON.parse(localStorage.getItem('parkirTemuUsers') || '[]')
-      if (!Array.isArray(users)) throw new Error('Invalid account data')
-    } catch {
-      setError('Data akun tidak dapat dibaca. Muat ulang halaman dan coba lagi.')
+      const res = await apiRequest('/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          password,
+        }),
+      })
+
+      const { token, user } = res.data
+      const currentUser = mapUserFromApi(user)
+
+      setToken(token)
+      localStorage.setItem('currentUser', JSON.stringify(currentUser))
+      window.dispatchEvent(new Event('parkirTemuAuthChanged'))
+
       setLoading(false)
-      return
-    }
 
-    if (users.length === 0) {
-      setError(
-        'Belum ada akun di alamat browser ini. Gunakan alamat yang sama saat mendaftar atau buat akun terlebih dahulu.',
-      )
+      if (currentUser.role === 'operator') {
+        navigate('/owner-dashboard', { replace: true })
+        return
+      }
+
+      // Lanjutkan pemesanan setelah pengguna masuk.
+      const pendingBooking = localStorage.getItem('pendingBooking')
+      if (location.state?.from === '/search' && pendingBooking) {
+        navigate('/payment', { replace: true })
+        return
+      }
+
+      navigate('/user-dashboard', { replace: true })
+    } catch (err) {
+      setError(err.message || 'Email atau password tidak sesuai.')
       setLoading(false)
-      return
     }
-
-    const normalizedEmail = email.trim().toLowerCase()
-    const foundUser = users.find(
-      (user) =>
-        String(user?.email || '').trim().toLowerCase() === normalizedEmail &&
-        user?.password === password
-    )
-
-    if (!foundUser) {
-      setError('Email atau password tidak sesuai.')
-      setLoading(false)
-      return
-    }
-
-    // Simpan pengguna yang sedang login
-    const currentUser = {
-      id: foundUser.id,
-      name: foundUser.name,
-      email: foundUser.email,
-      role: foundUser.role,
-    }
-
-    localStorage.setItem('currentUser', JSON.stringify(currentUser))
-    window.dispatchEvent(new Event('parkirTemuAuthChanged'))
-
-    setLoading(false)
-
-    if (foundUser.role === 'operator') {
-      navigate('/owner-dashboard', { replace: true })
-      return
-    }
-
-    // Lanjutkan pemesanan setelah pengguna masuk.
-    const pendingBooking = localStorage.getItem('pendingBooking')
-    if (location.state?.from === '/search' && pendingBooking) {
-      navigate('/payment', { replace: true })
-      return
-    }
-
-    navigate('/user-dashboard', { replace: true })
   }
 
   return (

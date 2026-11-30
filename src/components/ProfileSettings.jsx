@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { apiRequest } from '../api/client'
 
 const emptyProfile = { name: '', email: '', phone: '' }
 
@@ -121,7 +122,7 @@ export default function ProfileSettings({
     setDraftValue(value || '')
   }
 
-  const saveProfileField = () => {
+  const saveProfileField = async () => {
     setFeedback({ error: '', success: '' })
     const value = draftValue.trim()
     if (!value) {
@@ -136,52 +137,28 @@ export default function ProfileSettings({
       return
     }
 
-    let users
-    let currentUser
-    try {
-      users = JSON.parse(localStorage.getItem('parkirTemuUsers') || '[]')
-      currentUser = JSON.parse(localStorage.getItem('currentUser'))
-      if (!Array.isArray(users)) throw new Error('Invalid accounts')
-    } catch {
-      setFeedback({ error: 'Data akun tidak dapat dibaca. Silakan coba lagi.', success: '' })
-      return
-    }
-
-    const accountIndex = users.findIndex((user) => user.id === currentUser?.id)
-    if (accountIndex < 0 || currentUser?.role !== accountType) {
-      setFeedback({ error: 'Akun tidak ditemukan. Silakan masuk kembali.', success: '' })
-      return
-    }
-
     const normalizedValue = editingField === 'email' ? value.toLowerCase() : value
-    if (
-      editingField === 'email' &&
-      users.some(
-        (user) =>
-          user.id !== currentUser.id &&
-          String(user.email || '').toLowerCase() === normalizedValue,
-      )
-    ) {
-      setFeedback({ error: 'Email sudah digunakan akun lain.', success: '' })
-      return
-    }
-
-    const updatedAccount = {
-      ...users[accountIndex],
-      [editingField]: normalizedValue,
-    }
-    const updatedUsers = [...users]
-    updatedUsers[accountIndex] = updatedAccount
-    const updatedCurrentUser = {
-      ...currentUser,
-      [editingField]: normalizedValue,
-    }
+    const payload =
+      editingField === 'name'
+        ? { nama_lengkap: normalizedValue }
+        : editingField === 'phone'
+          ? { no_telepon: normalizedValue }
+          : { email: normalizedValue }
 
     try {
-      localStorage.setItem('parkirTemuUsers', JSON.stringify(updatedUsers))
+      await apiRequest('/auth/profile', {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      })
+
+      const currentUser = JSON.parse(localStorage.getItem('currentUser') || '{}')
+      const updatedCurrentUser = {
+        ...currentUser,
+        [editingField]: normalizedValue,
+      }
       localStorage.setItem('currentUser', JSON.stringify(updatedCurrentUser))
-    } catch {
-      setFeedback({ error: 'Perubahan akun gagal disimpan. Silakan coba lagi.', success: '' })
+    } catch (err) {
+      setFeedback({ error: err.message || 'Perubahan akun gagal disimpan.', success: '' })
       return
     }
 
@@ -191,7 +168,7 @@ export default function ProfileSettings({
     window.dispatchEvent(new Event('parkirTemuAuthChanged'))
   }
 
-  const savePassword = (event) => {
+  const savePassword = async (event) => {
     event.preventDefault()
     setFeedback({ error: '', success: '' })
     if (password.next.length < 8) {
@@ -203,36 +180,16 @@ export default function ProfileSettings({
       return
     }
 
-    let users
-    let currentUser
     try {
-      users = JSON.parse(localStorage.getItem('parkirTemuUsers') || '[]')
-      currentUser = JSON.parse(localStorage.getItem('currentUser'))
-      if (!Array.isArray(users)) throw new Error('Invalid accounts')
-    } catch {
-      setFeedback({ error: 'Data akun tidak dapat dibaca. Silakan coba lagi.', success: '' })
-      return
-    }
-
-    const accountIndex = users.findIndex((user) => user.id === currentUser?.id)
-    if (accountIndex < 0 || currentUser?.role !== accountType) {
-      setFeedback({ error: 'Akun tidak ditemukan. Silakan masuk kembali.', success: '' })
-      return
-    }
-    if (users[accountIndex].password !== password.current) {
-      setFeedback({ error: 'Password saat ini tidak sesuai.', success: '' })
-      return
-    }
-
-    const updatedUsers = [...users]
-    updatedUsers[accountIndex] = {
-      ...users[accountIndex],
-      password: password.next,
-    }
-    try {
-      localStorage.setItem('parkirTemuUsers', JSON.stringify(updatedUsers))
-    } catch {
-      setFeedback({ error: 'Password gagal diperbarui. Silakan coba lagi.', success: '' })
+      await apiRequest('/auth/password', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          current_password: password.current,
+          new_password: password.next,
+        }),
+      })
+    } catch (err) {
+      setFeedback({ error: err.message || 'Password gagal diperbarui.', success: '' })
       return
     }
 

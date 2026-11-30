@@ -1,6 +1,7 @@
 
 import { Link, useNavigate } from 'react-router-dom'
 import { useState } from 'react'
+import { apiRequest } from '../api/client'
 
 export default function RegisterPage() {
   const navigate = useNavigate()
@@ -13,7 +14,7 @@ export default function RegisterPage() {
   const [confirmPassword, setConfirmPassword] = useState('')
   const [error, setError] = useState('')
 
-  const handleRegister = (e) => {
+  const handleRegister = async (e) => {
     e.preventDefault()
     setError('')
 
@@ -28,49 +29,24 @@ export default function RegisterPage() {
       return
     }
 
-    // Ambil data akun yang sudah terdaftar
-    let users = []
-
     try {
-      users = JSON.parse(
-        localStorage.getItem('parkirTemuUsers') || '[]'
-      )
-    } catch {
-      setError('Data akun bermasalah. Silakan coba lagi.')
-      return
+      await apiRequest('/auth/register', {
+        method: 'POST',
+        body: JSON.stringify({
+          nama_lengkap: name.trim(),
+          email: email.trim().toLowerCase(),
+          no_telepon: phone.trim() || null,
+          password,
+          peran: role === 'operator' ? 'PENGELOLA' : 'PENGENDARA',
+          ...(role === 'operator' ? { nama_usaha: name.trim() } : {}),
+        }),
+      })
+
+      alert('Registrasi berhasil! Silakan login.')
+      navigate('/login', { replace: true })
+    } catch (err) {
+      setError(err.message || 'Registrasi gagal. Silakan coba lagi.')
     }
-
-    // Cek email duplikat
-    const emailExists = users.some(
-      (user) => user.email.toLowerCase() === email.trim().toLowerCase()
-    )
-
-    if (emailExists) {
-      setError('Email sudah terdaftar. Gunakan email lain.')
-      return
-    }
-
-    // Buat akun baru
-    const newUser = {
-      id: Date.now(),
-      name: name.trim(),
-      email: email.trim().toLowerCase(),
-      phone: phone.trim(),
-      password,
-      role,
-    }
-
-    users.push(newUser)
-
-    // Simpan akun
-    localStorage.setItem(
-      'parkirTemuUsers',
-      JSON.stringify(users)
-    )
-
-    alert('Registrasi berhasil! Silakan login.')
-
-    navigate('/login', { replace: true })
   }
 
   return (
