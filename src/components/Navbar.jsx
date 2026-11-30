@@ -51,7 +51,7 @@ export default function Navbar({ isDark, toggleTheme }) {
           </Link>
 
           <Link
-            to="/search#fitur"
+            to="/#fitur"
             className="text-sm font-semibold text-slate-600 transition hover:text-blue-600 dark:text-slate-300"
           >
             Fitur

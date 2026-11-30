@@ -2,6 +2,7 @@
 import { useMemo, useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import Navbar from '../components/Navbar'
+import UserDashboardNav from '../components/UserDashboardNav'
 
 import {
   MapContainer,
@@ -10,6 +11,18 @@ import {
   Popup,
   useMap,
 } from 'react-leaflet'
+import {
+  DEFAULT_PARKING_LOCATIONS,
+  PARKING_LOCATIONS_CHANGED_EVENT,
+  PARKING_LOCATIONS_STORAGE_KEY,
+  getParkingLocations,
+  getAvailableSlots,
+} from '../data/parkingLocations'
+import {
+  BOOKINGS_CHANGED_EVENT,
+  BOOKINGS_STORAGE_KEY,
+  getBookings,
+} from '../data/bookings'
 
 import markerIcon from 'leaflet/dist/images/marker-icon.png'
 import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png'
@@ -26,88 +39,6 @@ const parkingIcon = new L.Icon({
   popupAnchor: [1, -34],
   shadowSize: [41, 41],
 })
-
-// Data lokasi parkir sementara
-const parkingLocations = [
-  {
-    id: 1,
-    name: 'Parkir ICT USK',
-    address: 'Kopelma Darussalam, Banda Aceh',
-    area: 'USK Darussalam',
-    position: [5.570192, 95.367378],
-    motorcycle: true,
-    car: true,
-    capacity: null,
-    priceMotor: 0,
-    priceCar: 0,
-    priceInfo: 'Gratis',
-  },
-  {
-    id: 2,
-    name: 'Parkir AAC USK',
-    address: 'Kopelma Darussalam, Banda Aceh',
-    area: 'USK Darussalam',
-    position: [5.570245, 95.368510],
-    motorcycle: true,
-    car: true,
-    capacity: null,
-    priceMotor: 0,
-    priceCar: 0,
-    priceInfo: 'Gratis',
-  },
-  {
-    id: 3,
-    name: 'Parkir Perpustakaan USK',
-    address: 'Kopelma Darussalam, Banda Aceh',
-    area: 'USK Darussalam',
-    position: [5.571240, 95.370599],
-    motorcycle: true,
-    car: true,
-    capacity: null,
-    priceMotor: 0,
-    priceCar: 0,
-    priceInfo: 'Gratis',
-  },
-  {
-    id: 4,
-    name: 'CBD Park',
-    address: 'Kampung Baru, Baiturrahman, Banda Aceh',
-    area: 'Pusat Kota',
-    position: [5.553890, 95.318189],
-    motorcycle: true,
-    car: true,
-    capacity: null,
-    priceMotor: 2000,
-    priceCar: 5000,
-    priceInfo: 'Tarif simulasi per jam',
-  },
-  {
-    id: 5,
-    name: 'Parkir Mobil RSUZA',
-    address: 'Bandar Baru, Kuta Alam, Banda Aceh',
-    area: 'RSUZA',
-    position: [5.564531, 95.336553],
-    motorcycle: false,
-    car: true,
-    capacity: null,
-    priceMotor: null,
-    priceCar: 5000,
-    priceInfo: 'Tarif simulasi per jam',
-  },
-  {
-    id: 6,
-    name: 'Parkir Motor RSUZA',
-    address: 'Jl. Seulanga No. 19, Beurawe, Banda Aceh',
-    area: 'RSUZA',
-    position: [5.562439, 95.337997],
-    motorcycle: true,
-    car: false,
-    capacity: null,
-    priceMotor: 2000,
-    priceCar: null,
-    priceInfo: 'Tarif simulasi per jam',
-  },
-]
 
 function formatPrice(price) {
   if (price === null || price === undefined) {
@@ -143,6 +74,25 @@ export default function SearchPage({ isDark, toggleTheme }) {
   const [vehicle, setVehicle] = useState('semua')
   const [area, setArea] = useState('semua')
   const [selectedParking, setSelectedParking] = useState(null)
+  const [parkingData, setParkingData] = useState(() => {
+    try {
+      return { locations: getParkingLocations(), error: '' }
+    } catch {
+      return {
+        locations: DEFAULT_PARKING_LOCATIONS,
+        error: 'Lokasi tambahan tidak dapat dimuat dari penyimpanan browser.',
+      }
+    }
+  })
+  const [bookings, setBookings] = useState(() => {
+    try {
+      return getBookings()
+    } catch {
+      return []
+    }
+  })
+  const [bookingError, setBookingError] = useState('')
+  const parkingLocations = parkingData.locations
 
   // Periksa status login
   const [currentUser] = useState(() => {
@@ -154,6 +104,57 @@ export default function SearchPage({ isDark, toggleTheme }) {
   })
 
   const isLoggedIn = Boolean(currentUser)
+
+  useEffect(() => {
+    const refreshLocations = () => {
+      try {
+        setParkingData({ locations: getParkingLocations(), error: '' })
+      } catch {
+        setParkingData({
+          locations: DEFAULT_PARKING_LOCATIONS,
+          error: 'Lokasi tambahan tidak dapat dimuat dari penyimpanan browser.',
+        })
+      }
+    }
+
+    const handleStorage = (event) => {
+      if (event.key === PARKING_LOCATIONS_STORAGE_KEY || event.key === null) {
+        refreshLocations()
+      }
+    }
+
+    window.addEventListener(PARKING_LOCATIONS_CHANGED_EVENT, refreshLocations)
+    window.addEventListener('storage', handleStorage)
+
+    return () => {
+      window.removeEventListener(PARKING_LOCATIONS_CHANGED_EVENT, refreshLocations)
+      window.removeEventListener('storage', handleStorage)
+    }
+  }, [])
+
+  useEffect(() => {
+    const refreshBookings = () => {
+      try {
+        setBookings(getBookings())
+        setBookingError('')
+      } catch {
+        setBookingError('Data booking tidak dapat dibaca. Coba muat ulang halaman.')
+      }
+    }
+
+    const handleStorage = (event) => {
+      if (event.key === BOOKINGS_STORAGE_KEY || event.key === null) {
+        refreshBookings()
+      }
+    }
+
+    window.addEventListener(BOOKINGS_CHANGED_EVENT, refreshBookings)
+    window.addEventListener('storage', handleStorage)
+    return () => {
+      window.removeEventListener(BOOKINGS_CHANGED_EVENT, refreshBookings)
+      window.removeEventListener('storage', handleStorage)
+    }
+  }, [])
 
   // Filter lokasi parkir
   const filteredLocations = useMemo(() => {
@@ -176,7 +177,7 @@ export default function SearchPage({ isDark, toggleTheme }) {
 
       return matchesSearch && matchesArea && matchesVehicle
     })
-  }, [search, vehicle, area])
+  }, [search, vehicle, area, parkingLocations])
 
   // Harga sesuai kendaraan
   const getPriceText = (parking) => {
@@ -193,6 +194,11 @@ export default function SearchPage({ isDark, toggleTheme }) {
 
   // Proses pemesanan
   const handleBooking = (parking) => {
+    if (getAvailableSlots(parking, bookings) === 0) {
+      setBookingError('Tempat parkir ini sedang penuh. Silakan pilih lokasi lain.')
+      return
+    }
+
     const booking = {
       id: crypto.randomUUID(),
       createdAt: new Date().toISOString(),
@@ -207,6 +213,7 @@ export default function SearchPage({ isDark, toggleTheme }) {
     }
 
     localStorage.setItem('pendingBooking', JSON.stringify(booking))
+    setBookingError('')
     if (!currentUser) {
       navigate('/login', { state: { from: '/search' } })
       return
@@ -217,9 +224,16 @@ export default function SearchPage({ isDark, toggleTheme }) {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 transition-colors dark:bg-slate-950 dark:text-white">
-      <Navbar isDark={isDark} toggleTheme={toggleTheme} />
+      {currentUser?.role !== 'user' && (
+        <Navbar isDark={isDark} toggleTheme={toggleTheme} />
+      )}
 
       <main className="mx-auto max-w-[1600px] px-4 py-7 sm:px-6 lg:px-8">
+        {currentUser?.role === 'user' && (
+          <div className="mb-6">
+            <UserDashboardNav />
+          </div>
+        )}
 
         {/* Header */}
         <div className="mb-6 flex flex-col justify-between gap-4 md:flex-row md:items-end">
@@ -294,14 +308,28 @@ export default function SearchPage({ isDark, toggleTheme }) {
               className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3.5 text-sm outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800"
             >
               <option value="semua">📍 Semua Wilayah</option>
-              <option value="Pusat Kota">Pusat Kota</option>
-              <option value="Pasar Aceh">Pasar Aceh</option>
-              <option value="USK Darussalam">USK Darussalam</option>
-              <option value="RSUZA">RSUZA</option>
+              {[...new Set(parkingLocations.map((parking) => parking.area))]
+                .filter(Boolean)
+                .map((parkingArea) => (
+                  <option key={parkingArea} value={parkingArea}>
+                    {parkingArea}
+                  </option>
+                ))}
             </select>
 
           </div>
         </section>
+
+        {parkingData.error && (
+          <p role="alert" className="mb-6 text-sm text-red-600">
+            {parkingData.error}
+          </p>
+        )}
+        {bookingError && (
+          <p role="alert" className="mb-6 text-sm text-red-600">
+            {bookingError}
+          </p>
+        )}
 
         {/* Informasi hasil */}
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -405,10 +433,12 @@ export default function SearchPage({ isDark, toggleTheme }) {
 
                         <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800">
                           <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                            Kapasitas
+                            Slot tersedia
                           </p>
                           <p className="mt-1 text-sm font-bold">
-                            {parking.capacity ?? 'Belum tersedia'}
+                            {getAvailableSlots(parking, bookings) === null
+                              ? 'Tidak terbatas'
+                              : `${getAvailableSlots(parking, bookings)} / ${parking.capacity}`}
                           </p>
                         </div>
                       </div>
@@ -420,13 +450,16 @@ export default function SearchPage({ isDark, toggleTheme }) {
 
                         <button
                           type="button"
+                          disabled={getAvailableSlots(parking, bookings) === 0}
                           onClick={(e) => {
                             e.stopPropagation()
                             handleBooking(parking)
                           }}
-                          className="rounded-lg bg-blue-600 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-blue-700"
+                          className="rounded-lg bg-blue-600 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
                         >
-                          Pesan Parkir →
+                          {getAvailableSlots(parking, bookings) === 0
+                            ? 'Penuh'
+                            : 'Pesan Parkir →'}
                         </button>
                       </div>
                     </article>
@@ -482,12 +515,16 @@ export default function SearchPage({ isDark, toggleTheme }) {
                         <p className="mt-2 text-xs">
                           Tarif: {getPriceText(parking)}
                         </p>
+                        <p className="mt-1 text-xs">
+                          Slot: {getAvailableSlots(parking, bookings) ?? 'Tidak terbatas'}
+                        </p>
                         <button
                           type="button"
+                          disabled={getAvailableSlots(parking, bookings) === 0}
                           onClick={() => handleBooking(parking)}
-                          className="mt-3 w-full rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white"
+                          className="mt-3 w-full rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
                         >
-                          Pesan Parkir
+                          {getAvailableSlots(parking, bookings) === 0 ? 'Penuh' : 'Pesan Parkir'}
                         </button>
                       </div>
                     </Popup>

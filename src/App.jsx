@@ -12,6 +12,7 @@ import LoginPage from './pages/LoginPage'
 import RegisterPage from './pages/RegisterPage'
 import SearchPage from './pages/SearchPage'
 import UserDashboard from './pages/UserDashboard'
+import UserProfilePage from './pages/UserProfilePage'
 import OwnerDashboard from './pages/OwnerDashboard'
 import PaymentPage from './pages/PaymentPage'
 
@@ -97,7 +98,7 @@ function App() {
           path="/search"
           element={
             currentUser?.role === 'user'
-              ? <Navigate to="/user-dashboard/search" replace />
+              ? <Navigate to="/user-dashboard/bookings" replace />
               : currentUser?.role === 'operator'
                 ? <Navigate to="/owner-dashboard" replace />
                 : <SearchPage isDark={isDark} toggleTheme={toggleTheme} />
@@ -114,13 +115,34 @@ function App() {
           }
         />
 
-        {/* Peta khusus pengguna yang sudah login */}
+        {/* Booking pengguna dengan peta lokasi parkir */}
         <Route
-          path="/user-dashboard/search"
+          path="/user-dashboard/bookings"
           element={
             currentUser?.role === 'user'
               ? <SearchPage isDark={isDark} toggleTheme={toggleTheme} />
               : <Navigate to={currentUser ? dashboardPath : '/login'} replace />
+          }
+        />
+
+        {/* Riwayat pembayaran dan karcis */}
+        <Route
+          path="/user-dashboard/profile"
+          element={
+            currentUser?.role === 'user'
+              ? <UserProfilePage isDark={isDark} toggleTheme={toggleTheme} />
+              : <Navigate to={currentUser ? dashboardPath : '/login'} replace />
+          }
+        />
+
+        {/* Alihkan rute pencarian lama ke halaman booking */}
+        <Route
+          path="/user-dashboard/search"
+          element={
+            <Navigate
+              to={currentUser?.role === 'user' ? '/user-dashboard/bookings' : currentUser ? dashboardPath : '/login'}
+              replace
+            />
           }
         />
 
@@ -139,7 +161,39 @@ function App() {
           path="/owner-dashboard"
           element={
             currentUser?.role === 'operator'
-              ? <OwnerDashboard />
+              ? <OwnerDashboard page="overview" />
+              : <Navigate to={currentUser ? dashboardPath : '/login'} replace />
+          }
+        />
+        <Route
+          path="/owner-dashboard/locations"
+          element={
+            currentUser?.role === 'operator'
+              ? <OwnerDashboard page="locations" />
+              : <Navigate to={currentUser ? dashboardPath : '/login'} replace />
+          }
+        />
+        <Route
+          path="/owner-dashboard/bookings"
+          element={
+            currentUser?.role === 'operator'
+              ? <OwnerDashboard page="bookings" />
+              : <Navigate to={currentUser ? dashboardPath : '/login'} replace />
+          }
+        />
+        <Route
+          path="/owner-dashboard/history"
+          element={
+            currentUser?.role === 'operator'
+              ? <OwnerDashboard page="history" />
+              : <Navigate to={currentUser ? dashboardPath : '/login'} replace />
+          }
+        />
+        <Route
+          path="/owner-dashboard/profile"
+          element={
+            currentUser?.role === 'operator'
+              ? <OwnerDashboard page="profile" isDark={isDark} toggleTheme={toggleTheme} />
               : <Navigate to={currentUser ? dashboardPath : '/login'} replace />
           }
         />

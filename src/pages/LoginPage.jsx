@@ -16,15 +16,29 @@ export default function LoginPage() {
     setError('')
     setLoading(true)
 
-    // Data akun sementara dari proses registrasi
-    const users = JSON.parse(
-      localStorage.getItem('parkirTemuUsers') || '[]'
-    )
+    let users
+    try {
+      users = JSON.parse(localStorage.getItem('parkirTemuUsers') || '[]')
+      if (!Array.isArray(users)) throw new Error('Invalid account data')
+    } catch {
+      setError('Data akun tidak dapat dibaca. Muat ulang halaman dan coba lagi.')
+      setLoading(false)
+      return
+    }
 
+    if (users.length === 0) {
+      setError(
+        'Belum ada akun di alamat browser ini. Gunakan alamat yang sama saat mendaftar atau buat akun terlebih dahulu.',
+      )
+      setLoading(false)
+      return
+    }
+
+    const normalizedEmail = email.trim().toLowerCase()
     const foundUser = users.find(
       (user) =>
-        user.email.toLowerCase() === email.toLowerCase() &&
-        user.password === password
+        String(user?.email || '').trim().toLowerCase() === normalizedEmail &&
+        user?.password === password
     )
 
     if (!foundUser) {

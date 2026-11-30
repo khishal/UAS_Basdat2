@@ -28,3 +28,22 @@ export function saveBooking(booking) {
   localStorage.setItem(BOOKINGS_STORAGE_KEY, JSON.stringify(bookings))
   window.dispatchEvent(new Event(BOOKINGS_CHANGED_EVENT))
 }
+
+export function printBookingTicket(ticketId) {
+  const ticket = document.getElementById(ticketId)
+  if (!ticket) {
+    throw new Error('Karcis tidak ditemukan.')
+  }
+
+  ticket.classList.add('ticket-print-target')
+  document.body.classList.add('printing-ticket')
+
+  const cleanup = () => {
+    ticket.classList.remove('ticket-print-target')
+    document.body.classList.remove('printing-ticket')
+  }
+
+  window.addEventListener('afterprint', cleanup, { once: true })
+  window.print()
+  cleanup()
+}

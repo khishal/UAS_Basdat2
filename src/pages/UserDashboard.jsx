@@ -1,14 +1,15 @@
 
 import { useState, useEffect } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
+import UserDashboardNav from '../components/UserDashboardNav'
 import {
   BOOKINGS_CHANGED_EVENT,
   BOOKINGS_STORAGE_KEY,
   getBookings,
+  printBookingTicket,
 } from '../data/bookings'
 
 export default function UserDashboard() {
-  const navigate = useNavigate()
   const [user] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem('currentUser'))
@@ -18,6 +19,7 @@ export default function UserDashboard() {
   })
   const [bookings, setBookings] = useState([])
   const [bookingError, setBookingError] = useState('')
+  const [ticketError, setTicketError] = useState('')
 
   useEffect(() => {
     const refreshBookings = () => {
@@ -47,83 +49,26 @@ export default function UserDashboard() {
 
   const userBookings = bookings.filter((booking) => booking.userId === user?.id)
   const activeBookings = userBookings.filter(
-    (booking) => booking.bookingStatus === 'confirmed',
+    (booking) =>
+      booking.bookingStatus === 'confirmed' ||
+      booking.bookingStatus === 'checked-in',
   ).length
   const completedBookings = userBookings.filter(
     (booking) => booking.bookingStatus === 'completed',
   ).length
 
-  const handleLogout = () => {
-    localStorage.removeItem('currentUser')
-    localStorage.removeItem('pendingBooking')
-
-    window.dispatchEvent(new Event('parkirTemuAuthChanged'))
-    navigate('/', { replace: true })
+  const handlePrintTicket = (booking) => {
+    try {
+      printBookingTicket(`parking-ticket-${booking.id}`)
+      setTicketError('')
+    } catch {
+      setTicketError('Karcis tidak dapat dicetak. Muat ulang halaman dan coba lagi.')
+    }
   }
-
-  const menuItems = [
-    { icon: '⌂', label: 'Dashboard', path: '/user-dashboard' },
-    { icon: '⌖', label: 'Cari Parkir', path: '/user-dashboard/search' },
-  ]
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-white">
-      <div className="flex min-h-screen">
-
-        {/* SIDEBAR */}
-        <aside className="hidden w-64 shrink-0 border-r border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900 md:flex md:flex-col">
-          <Link to="/user-dashboard" className="mb-10 text-2xl font-black tracking-tight text-blue-600">
-            ParkirTemu<span className="text-slate-900 dark:text-white">.</span>
-          </Link>
-
-          <p className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-400">
-            Menu Utama
-          </p>
-
-          <nav className="space-y-2">
-            {menuItems.map((item) => (
-              <Link
-                key={item.path}
-                to={item.path}
-                className={`flex items-center gap-3 rounded-xl px-4 py-3 font-medium transition ${
-                  item.path === '/user-dashboard'
-                    ? 'bg-blue-600 text-white'
-                    : 'text-slate-500 hover:bg-slate-100 hover:text-blue-600 dark:hover:bg-slate-800'
-                }`}
-              >
-                <span className="text-xl">{item.icon}</span>
-                {item.label}
-              </Link>
-            ))}
-          </nav>
-
-          <div className="mt-auto">
-            <div className="mb-4 rounded-2xl bg-blue-50 p-4 dark:bg-slate-800">
-              <p className="text-sm font-bold text-blue-700 dark:text-blue-300">
-                Butuh tempat parkir?
-              </p>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                Temukan lokasi parkir terdekat dengan mudah.
-              </p>
-              <Link
-                to="/user-dashboard/search"
-                className="mt-3 block rounded-lg bg-blue-600 px-3 py-2 text-center text-sm font-semibold text-white hover:bg-blue-700"
-              >
-                Cari Sekarang
-              </Link>
-            </div>
-
-            <button
-              onClick={handleLogout}
-              className="w-full rounded-xl px-4 py-3 text-left font-medium text-red-500 transition hover:bg-red-50 dark:hover:bg-red-950"
-            >
-              ↪ Keluar
-            </button>
-          </div>
-        </aside>
-
-        {/* MAIN CONTENT */}
-        <main className="min-w-0 flex-1">
+        <main className="mx-auto w-full">
           {/* HEADER */}
           <header className="flex items-center justify-between border-b border-slate-200 bg-white px-5 py-4 dark:border-slate-800 dark:bg-slate-900 md:px-8">
             <div>
@@ -149,6 +94,7 @@ export default function UserDashboard() {
           </header>
 
           <div className="mx-auto max-w-7xl space-y-8 p-5 md:p-8">
+            <UserDashboardNav />
 
             {/* GREETING */}
             <section className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-blue-700 to-indigo-600 p-7 text-white md:p-10">
@@ -166,7 +112,7 @@ export default function UserDashboard() {
                   dan rencanakan perjalananmu dengan lebih mudah.
                 </p>
                 <Link
-                  to="/user-dashboard/search"
+                  to="/user-dashboard/bookings"
                   className="mt-6 inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 font-bold text-blue-700 shadow-lg transition hover:bg-blue-50"
                 >
                   ⌖ Cari Tempat Parkir
@@ -238,7 +184,7 @@ export default function UserDashboard() {
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <Link
-                  to="/user-dashboard/search"
+                  to="/user-dashboard/bookings"
                   className="group rounded-2xl border border-slate-200 bg-white p-6 transition hover:-translate-y-1 hover:border-blue-300 hover:shadow-lg dark:border-slate-800 dark:bg-slate-900"
                 >
                   <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-blue-100 text-2xl text-blue-700 dark:bg-blue-900 dark:text-blue-200">
@@ -296,7 +242,7 @@ export default function UserDashboard() {
                     Pemesanan parkirmu akan muncul di sini.
                   </p>
                   <Link
-                    to="/user-dashboard/search"
+                    to="/user-dashboard/bookings"
                     className="mt-4 inline-block text-sm font-bold text-blue-600 hover:underline"
                   >
                     Mulai cari parkir →
@@ -304,6 +250,11 @@ export default function UserDashboard() {
                 </div>
               ) : (
                 <div className="mt-5 space-y-3">
+                  {ticketError && (
+                    <p role="alert" className="text-sm text-red-600">
+                      {ticketError}
+                    </p>
+                  )}
                   {userBookings.map((booking) => (
                     <article
                       key={booking.id}
@@ -323,28 +274,60 @@ export default function UserDashboard() {
                               ? 'Pembayaran berhasil (simulasi)'
                               : 'Menunggu pembayaran tunai'}
                           </p>
+                          <p className={booking.ownerPaymentStatus === 'confirmed' ? 'text-emerald-600' : 'text-amber-600'}>
+                            {booking.ownerPaymentStatus === 'confirmed'
+                              ? 'Pembayaran dikonfirmasi owner'
+                              : 'Menunggu konfirmasi owner'}
+                          </p>
                         </div>
                       </div>
+                      {booking.ticketCode && (
+                        <div
+                          id={`parking-ticket-${booking.id}`}
+                          className="mt-4 rounded-xl border-2 border-dashed border-blue-300 bg-blue-50 p-4 dark:border-blue-800 dark:bg-blue-950/30"
+                        >
+                          <p className="text-xs font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300">
+                            Karcis Parkir
+                          </p>
+                          <p className="mt-2 text-2xl font-black tracking-widest">
+                            {booking.ticketCode}
+                          </p>
+                          <p className="mt-1 text-sm">
+                            {booking.ticketStatus === 'used' ||
+                            booking.bookingStatus === 'completed'
+                              ? 'Karcis selesai dan sudah digunakan.'
+                              : 'Tunjukkan kode ini kepada petugas parkir.'}
+                          </p>
+                          <p className="mt-1 text-xs text-slate-500">
+                            Diterbitkan: {new Date(booking.ticketIssuedAt).toLocaleString('id-ID')}
+                          </p>
+                          {booking.ticketStatus === 'used' ||
+                          booking.bookingStatus === 'completed' ? (
+                            <p className="mt-2 text-xs font-semibold text-slate-500">
+                              Tidak berlaku untuk parkir berikutnya.
+                            </p>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handlePrintTicket(booking)}
+                              className="mt-3 rounded-lg border border-blue-600 px-3 py-2 text-sm font-bold text-blue-700 dark:text-blue-300"
+                            >
+                              Cetak Karcis
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </article>
                   ))}
                 </div>
               )}
             </section>
 
-            {/* MOBILE LOGOUT */}
-            <button
-              onClick={handleLogout}
-              className="w-full rounded-xl border border-red-200 py-3 font-semibold text-red-500 hover:bg-red-50 dark:border-red-900 dark:hover:bg-red-950 md:hidden"
-            >
-              Keluar dari Akun
-            </button>
-
             <footer className="border-t border-slate-200 pt-5 text-center text-xs text-slate-400 dark:border-slate-800">
               © 2026 ParkirTemu. Smart Parking Solution.
             </footer>
           </div>
         </main>
-      </div>
     </div>
   )
 }

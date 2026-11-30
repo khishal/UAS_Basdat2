@@ -1,3 +1,27 @@
 @import "tailwindcss";
 
 @custom-variant dark (&:where(.dark, .dark *));
+
+@media print {
+  body.printing-ticket * {
+    visibility: hidden !important;
+  }
+
+  body.printing-ticket .ticket-print-target,
+  body.printing-ticket .ticket-print-target * {
+    visibility: visible !important;
+  }
+
+  body.printing-ticket .ticket-print-target {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    color: #0f172a !important;
+    background: white !important;
+    box-shadow: none !important;
+  }
+
+  body.printing-ticket .ticket-print-target button {
+    display: none !important;
+  }
+}
