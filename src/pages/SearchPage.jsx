@@ -1,6 +1,8 @@
 
-import { useMemo, useState } from 'react'
+import { useMemo, useState, useEffect } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import Navbar from '../components/Navbar'
+
 import {
   MapContainer,
   TileLayer,
@@ -14,6 +16,7 @@ import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png'
 import markerShadow from 'leaflet/dist/images/marker-shadow.png'
 import L from 'leaflet'
 
+// Konfigurasi marker Leaflet
 const parkingIcon = new L.Icon({
   iconUrl: markerIcon,
   iconRetinaUrl: markerIcon2x,
@@ -24,17 +27,14 @@ const parkingIcon = new L.Icon({
   shadowSize: [41, 41],
 })
 
-// Data lokasi parkir Banda Aceh.
-// Koordinat merupakan titik pendekatan dan perlu dicek kembali.
-// Kapasitas dan tarif yang belum terverifikasi tidak dibuat-buat.
-
+// Data lokasi parkir sementara
 const parkingLocations = [
   {
     id: 1,
     name: 'Parkir ICT USK',
     address: 'Kopelma Darussalam, Banda Aceh',
     area: 'USK Darussalam',
-    position: [5.570192, 95.367378], // sementara, perlu koordinat tepat
+    position: [5.570192, 95.367378],
     motorcycle: true,
     car: true,
     capacity: null,
@@ -60,7 +60,7 @@ const parkingLocations = [
     name: 'Parkir Perpustakaan USK',
     address: 'Kopelma Darussalam, Banda Aceh',
     area: 'USK Darussalam',
-    position: [5.571240, 95.370599], // sementara, perlu koordinat tepat
+    position: [5.571240, 95.370599],
     motorcycle: true,
     car: true,
     capacity: null,
@@ -73,7 +73,7 @@ const parkingLocations = [
     name: 'CBD Park',
     address: 'Kampung Baru, Baiturrahman, Banda Aceh',
     area: 'Pusat Kota',
-    position: [5.553890, 95.318189], // sementara, perlu koordinat tepat
+    position: [5.553890, 95.318189],
     motorcycle: true,
     car: true,
     capacity: null,
@@ -86,7 +86,7 @@ const parkingLocations = [
     name: 'Parkir Mobil RSUZA',
     address: 'Bandar Baru, Kuta Alam, Banda Aceh',
     area: 'RSUZA',
-    position: [5.564531, 95.336553], // sementara, perlu koordinat tepat
+    position: [5.564531, 95.336553],
     motorcycle: false,
     car: true,
     capacity: null,
@@ -99,7 +99,7 @@ const parkingLocations = [
     name: 'Parkir Motor RSUZA',
     address: 'Jl. Seulanga No. 19, Beurawe, Banda Aceh',
     area: 'RSUZA',
-    position: [5.562439, 95.337997], // sementara, perlu koordinat tepat
+    position: [5.562439, 95.337997],
     motorcycle: true,
     car: false,
     capacity: null,
@@ -108,7 +108,6 @@ const parkingLocations = [
     priceInfo: 'Tarif simulasi per jam',
   },
 ]
-
 
 function formatPrice(price) {
   if (price === null || price === undefined) {
@@ -119,27 +118,44 @@ function formatPrice(price) {
     return 'Gratis'
   }
 
-  return `Rp${price.toLocaleString('id-ID')}`
+  return `Rp${price.toLocaleString('id-ID')}/jam`
 }
 
+// Mengatur perpindahan peta saat kartu dipilih
 function MapController({ selectedParking }) {
   const map = useMap()
 
-  if (selectedParking) {
-    map.flyTo(selectedParking.position, 17, {
-      duration: 1.2,
-    })
-  }
+  useEffect(() => {
+    if (selectedParking) {
+      map.flyTo(selectedParking.position, 17, {
+        duration: 1.2,
+      })
+    }
+  }, [selectedParking, map])
 
   return null
 }
 
-function SearchPage({ isDark, toggleTheme }) {
+export default function SearchPage({ isDark, toggleTheme }) {
+  const navigate = useNavigate()
+
   const [search, setSearch] = useState('')
   const [vehicle, setVehicle] = useState('semua')
   const [area, setArea] = useState('semua')
   const [selectedParking, setSelectedParking] = useState(null)
 
+  // Periksa status login
+  const [currentUser] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('currentUser'))
+    } catch {
+      return null
+    }
+  })
+
+  const isLoggedIn = Boolean(currentUser)
+
+  // Filter lokasi parkir
   const filteredLocations = useMemo(() => {
     return parkingLocations.filter((parking) => {
       const keyword = search.toLowerCase()
@@ -153,171 +169,299 @@ function SearchPage({ isDark, toggleTheme }) {
 
       const matchesVehicle =
         vehicle === 'motor'
-            ? parking.motorcycle === true
-            : vehicle === 'mobil'
-            ? parking.car === true
+          ? parking.motorcycle
+          : vehicle === 'mobil'
+            ? parking.car
             : true
 
       return matchesSearch && matchesArea && matchesVehicle
     })
   }, [search, vehicle, area])
 
+  // Harga sesuai kendaraan
+  const getPriceText = (parking) => {
+    if (vehicle === 'motor') {
+      return formatPrice(parking.priceMotor)
+    }
+
+    if (vehicle === 'mobil') {
+      return formatPrice(parking.priceCar)
+    }
+
+    return `Motor: ${formatPrice(parking.priceMotor)} · Mobil: ${formatPrice(parking.priceCar)}`
+  }
+
+  // Proses pemesanan
+  const handleBooking = (parking) => {
+    const booking = {
+      id: crypto.randomUUID(),
+      createdAt: new Date().toISOString(),
+      parkingId: parking.id,
+      parkingName: parking.name,
+      parkingAddress: parking.address,
+      vehicle,
+      price: getPriceText(parking),
+      userId: currentUser?.id,
+      userName: currentUser?.name,
+      userEmail: currentUser?.email,
+    }
+
+    localStorage.setItem('pendingBooking', JSON.stringify(booking))
+    if (!currentUser) {
+      navigate('/login', { state: { from: '/search' } })
+      return
+    }
+
+    navigate('/payment')
+  }
+
   return (
-    <div className="min-h-screen bg-gray-50 text-gray-900 dark:bg-gray-950 dark:text-white">
+    <div className="min-h-screen bg-slate-50 text-slate-900 transition-colors dark:bg-slate-950 dark:text-white">
       <Navbar isDark={isDark} toggleTheme={toggleTheme} />
 
-      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-        <div className="mb-6">
-          <h1 className="text-3xl font-bold">
-            Cari Tempat Parkir
-          </h1>
-          <p className="mt-2 text-gray-600 dark:text-gray-400">
-            Temukan tempat parkir di Banda Aceh hingga kawasan USK.
-          </p>
-        </div>
+      <main className="mx-auto max-w-[1600px] px-4 py-7 sm:px-6 lg:px-8">
 
-        {/* Filter pencarian */}
-        <div className="mb-6 grid gap-3 md:grid-cols-3">
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari lokasi parkir..."
-            className="rounded-xl border border-gray-300 bg-white px-4 py-3 outline-none focus:border-blue-500 dark:border-gray-700 dark:bg-gray-900"
-          />
+        {/* Header */}
+        <div className="mb-6 flex flex-col justify-between gap-4 md:flex-row md:items-end">
+          <div>
+            <div className="mb-2 flex items-center gap-2">
+              <span className="h-2 w-2 rounded-full bg-blue-600" />
+              <span className="text-xs font-bold uppercase tracking-[0.2em] text-blue-600">
+                ParkirTemu Explorer
+              </span>
+            </div>
 
-          <select
-            value={vehicle}
-            onChange={(e) => setVehicle(e.target.value)}
-            className="rounded-xl border border-gray-300 bg-white px-4 py-3 dark:border-gray-700 dark:bg-gray-900"
-          >
-            <option value="semua">Semua Kendaraan</option>
-            <option value="motor">Sepeda Motor</option>
-            <option value="mobil">Mobil</option>
-          </select>
+            <h1 className="text-3xl font-black tracking-tight sm:text-4xl">
+              Temukan Parkir Terdekat
+            </h1>
 
-          <select
-            value={area}
-            onChange={(e) => setArea(e.target.value)}
-            className="rounded-xl border border-gray-300 bg-white px-4 py-3 dark:border-gray-700 dark:bg-gray-900"
-          >
-            <option value="semua">Semua Wilayah</option>
-            <option value="Pusat Kota">Pusat Kota</option>
-            <option value="Pasar Aceh">Pasar Aceh</option>
-            <option value="USK Darussalam">USK Darussalam</option>
-          </select>
-        </div>
+            <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
+              Cari lokasi parkir terbaik di Banda Aceh dengan mudah.
+            </p>
+          </div>
 
-        <p className="mb-4 text-sm text-gray-500 dark:text-gray-400">
-          Menampilkan {filteredLocations.length} lokasi parkir
-        </p>
-
-        <div className="grid gap-6 lg:grid-cols-[1fr_1.4fr]">
-          {/* Daftar lokasi */}
-          <section className="space-y-4">
-            <h2 className="text-xl font-semibold">
-              Lokasi Parkir
-            </h2>
-
-            {filteredLocations.length === 0 ? (
-              <div className="rounded-xl bg-white p-6 text-center text-gray-500 dark:bg-gray-900">
-                Lokasi parkir tidak ditemukan.
+          <div className="flex items-center gap-3">
+            {isLoggedIn ? (
+              <div className="flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-400">
+                <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                {currentUser.name}
               </div>
             ) : (
-              filteredLocations.map((parking) => {
-            const price =
-            vehicle === 'motor'
-                ? parking.priceMotor
-                : vehicle === 'mobil'
-                ? parking.priceCar
-                : null
-
-                return (
-                    <button
-                    key={parking.id}
-                    type="button"
-                    onClick={() => setSelectedParking(parking)}
-                    className={`w-full rounded-2xl border p-5 text-left shadow-sm transition hover:border-blue-500 hover:shadow-md ${
-                        selectedParking?.id === parking.id
-                        ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/30'
-                        : 'border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900'
-                    }`}
-                    >
-                   <div className="flex items-start justify-between gap-2">
-                   <div>
-                       <h3 className="font-bold">{parking.name}</h3>
-                       <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                       {parking.address}
-                       </p>
-                   </div>
-
-                    <span
-                        className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${
-                        (
-                            vehicle === 'motor'
-                            ? parking.priceMotor
-                            : parking.priceCar
-                        ) === 0
-                            ? 'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300'
-                            : 'bg-orange-100 text-orange-700 dark:bg-orange-900/40 dark:text-orange-300'
-                        }`}
-                    >
-                        {(
-                        vehicle === 'motor'
-                            ? parking.priceMotor
-                            : parking.priceCar
-                        ) === 0
-                        ? 'GRATIS'
-                        : 'BERBAYAR'}
-                    </span>
-                    </div>
-
-                    <div className="mt-4 grid grid-cols-2 gap-3">
-                      <div>
-                        <p className="text-sm text-gray-500 dark:text-gray-400">
-                          Tarif
-                        </p>
-                        <p className="font-bold text-blue-600">
-                          {formatPrice(price)}
-                        </p>
-                      </div>
-
-                      <div>
-                        <p className="text-sm text-gray-500 dark:text-gray-400">
-                          Kapasitas
-                        </p>
-                        <p className="font-semibold">
-                          {parking.capacity ?? 'Belum tersedia'}
-                        </p>
-                      </div>
-                    </div>
-
-                    <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
-                      {parking.priceInfo}
-                    </p>
-                  </button>
-                )
-              })
+              <Link
+                to="/login"
+                className="rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-blue-600/20 transition hover:bg-blue-700"
+              >
+                Masuk / Daftar
+              </Link>
             )}
+          </div>
+        </div>
+
+        {/* Search dan Filter */}
+        <section className="mb-6 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-5">
+          <div className="grid gap-3 md:grid-cols-[1.5fr_1fr_1fr]">
+
+            {/* Search */}
+            <div className="relative">
+              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-lg">
+                🔍
+              </span>
+
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Cari nama atau alamat parkir..."
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 py-3.5 pl-12 pr-4 text-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/10 dark:border-slate-700 dark:bg-slate-800"
+              />
+            </div>
+
+            {/* Filter kendaraan */}
+            <select
+              value={vehicle}
+              onChange={(e) => setVehicle(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3.5 text-sm outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800"
+            >
+              <option value="semua">🚗 Semua Kendaraan</option>
+              <option value="motor">🏍️ Sepeda Motor</option>
+              <option value="mobil">🚘 Mobil</option>
+            </select>
+
+            {/* Filter wilayah */}
+            <select
+              value={area}
+              onChange={(e) => setArea(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3.5 text-sm outline-none focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800"
+            >
+              <option value="semua">📍 Semua Wilayah</option>
+              <option value="Pusat Kota">Pusat Kota</option>
+              <option value="Pasar Aceh">Pasar Aceh</option>
+              <option value="USK Darussalam">USK Darussalam</option>
+              <option value="RSUZA">RSUZA</option>
+            </select>
+
+          </div>
+        </section>
+
+        {/* Informasi hasil */}
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-bold">Hasil Pencarian</h2>
+            <p className="text-sm text-slate-500 dark:text-slate-400">
+              Ditemukan {filteredLocations.length} lokasi parkir
+            </p>
+          </div>
+
+          <span className="rounded-full bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 dark:bg-blue-950/40 dark:text-blue-300">
+            Banda Aceh, Aceh
+          </span>
+        </div>
+
+        {/* Layout utama: daftar dan peta */}
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(340px,0.85fr)_minmax(0,1.5fr)]">
+
+          {/* PANEL DAFTAR PARKIR */}
+          <section className="min-w-0">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-lg font-bold">
+                Lokasi Parkir
+              </h2>
+
+              <span className="text-xs text-slate-500 dark:text-slate-400">
+                Pilih lokasi
+              </span>
+            </div>
+
+            <div className="space-y-3 lg:max-h-[680px] lg:overflow-y-auto lg:pr-2">
+
+              {filteredLocations.length === 0 ? (
+                <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center dark:border-slate-800 dark:bg-slate-900">
+                  <div className="mb-3 text-4xl">🔎</div>
+                  <h3 className="font-bold">
+                    Lokasi tidak ditemukan
+                  </h3>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Coba kata kunci atau filter lainnya.
+                  </p>
+                  <button
+                    onClick={() => {
+                      setSearch('')
+                      setVehicle('semua')
+                      setArea('semua')
+                      setSelectedParking(null)
+                    }}
+                    className="mt-4 text-sm font-bold text-blue-600 hover:underline"
+                  >
+                    Reset pencarian
+                  </button>
+                </div>
+              ) : (
+                filteredLocations.map((parking) => {
+                  const isSelected =
+                    selectedParking?.id === parking.id
+
+                  return (
+                    <article
+                      key={parking.id}
+                      onClick={() => setSelectedParking(parking)}
+                      className={`cursor-pointer rounded-2xl border p-4 transition-all duration-200 ${
+                        isSelected
+                          ? 'border-blue-500 bg-blue-50 shadow-md shadow-blue-500/10 dark:bg-blue-950/30'
+                          : 'border-slate-200 bg-white hover:border-blue-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="mb-1 flex items-center gap-2">
+                            <span className="text-lg">🅿️</span>
+                            <h3 className="font-bold">
+                              {parking.name}
+                            </h3>
+                          </div>
+
+                          <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                            📍 {parking.address}
+                          </p>
+                        </div>
+
+                        <span className="shrink-0 rounded-full bg-blue-100 px-2.5 py-1 text-[10px] font-bold text-blue-700 dark:bg-blue-900/50 dark:text-blue-300">
+                          {parking.motorcycle && parking.car
+                            ? 'Motor & Mobil'
+                            : parking.car
+                              ? 'Mobil'
+                              : 'Motor'}
+                        </span>
+                      </div>
+
+                      <div className="my-4 grid grid-cols-2 gap-3">
+                        <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800">
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                            Tarif Parkir
+                          </p>
+                          <p className="mt-1 text-sm font-bold text-blue-600">
+                            {getPriceText(parking)}
+                          </p>
+                        </div>
+
+                        <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800">
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                            Kapasitas
+                          </p>
+                          <p className="mt-1 text-sm font-bold">
+                            {parking.capacity ?? 'Belum tersedia'}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs text-slate-500 dark:text-slate-400">
+                          {parking.priceInfo}
+                        </span>
+
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            handleBooking(parking)
+                          }}
+                          className="rounded-lg bg-blue-600 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-blue-700"
+                        >
+                          Pesan Parkir →
+                        </button>
+                      </div>
+                    </article>
+                  )
+                })
+              )}
+
+            </div>
           </section>
 
-          {/* Peta */}
-          <section>
-            <h2 className="mb-4 text-xl font-semibold">
-              Peta Parkir Banda Aceh
-            </h2>
+          {/* PANEL PETA */}
+          <section className="min-w-0 lg:sticky lg:top-5">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-lg font-bold">
+                Peta Lokasi
+              </h2>
 
-            <div className="h-[520px] overflow-hidden rounded-2xl border border-gray-200 dark:border-gray-800">
+              <span className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                OpenStreetMap
+              </span>
+            </div>
+
+            <div className="relative h-[420px] overflow-hidden rounded-2xl border border-slate-200 bg-slate-200 shadow-sm dark:border-slate-800 sm:h-[520px] lg:h-[680px]">
               <MapContainer
                 center={[5.56, 95.34]}
                 zoom={13}
-                scrollWheelZoom
+                scrollWheelZoom={true}
                 className="h-full w-full"
               >
                 <TileLayer
                   attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
                   url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
                 />
+
                 <MapController selectedParking={selectedParking} />
 
                 {filteredLocations.map((parking) => (
@@ -325,31 +469,53 @@ function SearchPage({ isDark, toggleTheme }) {
                     key={parking.id}
                     position={parking.position}
                     icon={parkingIcon}
+                    eventHandlers={{
+                      click: () => setSelectedParking(parking),
+                    }}
                   >
                     <Popup>
-                      <strong>{parking.name}</strong>
-                      <br />
-                      {parking.address}
-                      <br />
-                      Tarif:{' '}
-                      {formatPrice(
-                        vehicle === 'motor'
-                          ? parking.priceMotor
-                          : parking.priceCar
-                      )}
-                      <br />
-                      Kapasitas:{' '}
-                      {parking.capacity ?? 'Belum tersedia'}
+                      <div className="min-w-[180px]">
+                        <strong>{parking.name}</strong>
+                        <p className="mt-1 text-xs">
+                          {parking.address}
+                        </p>
+                        <p className="mt-2 text-xs">
+                          Tarif: {getPriceText(parking)}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => handleBooking(parking)}
+                          className="mt-3 w-full rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white"
+                        >
+                          Pesan Parkir
+                        </button>
+                      </div>
                     </Popup>
                   </Marker>
                 ))}
               </MapContainer>
+
+              {/* Informasi jumlah marker */}
+              <div className="absolute bottom-4 left-4 z-[1000] rounded-xl border border-slate-200 bg-white/95 px-3 py-2 shadow-lg backdrop-blur dark:border-slate-700 dark:bg-slate-900/95">
+                <p className="text-xs font-semibold">
+                  📍 {filteredLocations.length} lokasi ditampilkan
+                </p>
+              </div>
             </div>
+
+            <p className="mt-3 text-xs text-slate-400">
+              Klik kartu lokasi atau marker pada peta untuk melihat posisi parkir.
+            </p>
           </section>
+
         </div>
+
+        {/* Disclaimer data */}
+        <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs leading-relaxed text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/20 dark:text-amber-300">
+          <strong>Informasi:</strong> Data lokasi, tarif, dan kapasitas saat ini masih berupa data simulasi untuk keperluan pengembangan aplikasi. Informasi ketersediaan parkir belum terhubung dengan database.
+        </div>
+
       </main>
     </div>
   )
 }
-
-export default SearchPage

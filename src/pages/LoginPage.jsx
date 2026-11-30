@@ -1,87 +1,158 @@
 
-import { Link } from 'react-router-dom'
+import { useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 
 export default function LoginPage() {
-  return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center px-6 py-12 transition-colors">
+  const navigate = useNavigate()
+  const location = useLocation()
 
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
+
+  const handleLogin = (e) => {
+    e.preventDefault()
+    setError('')
+    setLoading(true)
+
+    // Data akun sementara dari proses registrasi
+    const users = JSON.parse(
+      localStorage.getItem('parkirTemuUsers') || '[]'
+    )
+
+    const foundUser = users.find(
+      (user) =>
+        user.email.toLowerCase() === email.toLowerCase() &&
+        user.password === password
+    )
+
+    if (!foundUser) {
+      setError('Email atau password tidak sesuai.')
+      setLoading(false)
+      return
+    }
+
+    // Simpan pengguna yang sedang login
+    const currentUser = {
+      id: foundUser.id,
+      name: foundUser.name,
+      email: foundUser.email,
+      role: foundUser.role,
+    }
+
+    localStorage.setItem('currentUser', JSON.stringify(currentUser))
+    window.dispatchEvent(new Event('parkirTemuAuthChanged'))
+
+    setLoading(false)
+
+    if (foundUser.role === 'operator') {
+      navigate('/owner-dashboard', { replace: true })
+      return
+    }
+
+    // Lanjutkan pemesanan setelah pengguna masuk.
+    const pendingBooking = localStorage.getItem('pendingBooking')
+    if (location.state?.from === '/search' && pendingBooking) {
+      navigate('/payment', { replace: true })
+      return
+    }
+
+    navigate('/user-dashboard', { replace: true })
+  }
+
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-5 py-10 dark:bg-slate-950">
       <div className="w-full max-w-md">
 
-        {/* Logo */}
-        <Link to="/" className="block text-center text-3xl font-bold text-blue-600 mb-8">
+        <Link
+          to="/"
+          className="mb-8 block text-center text-3xl font-black text-blue-600"
+        >
           Parkir<span className="text-slate-900 dark:text-white">Temu.</span>
         </Link>
 
-        {/* Login Card */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-xl p-8">
+        <div className="rounded-3xl border border-slate-200 bg-white p-8 shadow-xl dark:border-slate-800 dark:bg-slate-900">
 
-          <div className="text-center mb-8">
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
+          <div className="mb-8 text-center">
+            <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-blue-100 text-3xl dark:bg-blue-950">
+              🅿️
+            </div>
+
+            <h1 className="text-2xl font-black text-slate-900 dark:text-white">
               Selamat Datang!
             </h1>
-            <p className="text-slate-500 dark:text-slate-400 mt-2">
-              Masuk untuk menemukan tempat parkir terbaik.
+
+            <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
+              Masuk ke akun ParkirTemu kamu.
             </p>
           </div>
 
-          <form onSubmit={(e) => e.preventDefault()} className="space-y-5">
+          <form onSubmit={handleLogin} className="space-y-5">
 
-            {/* Email */}
             <div>
-              <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">
+              <label className="mb-2 block text-sm font-semibold">
                 Email
               </label>
+
               <input
                 type="email"
-                placeholder="nama@email.com"
                 required
-                className="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white placeholder:text-slate-400 outline-none focus:ring-2 focus:ring-blue-500 transition"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="nama@email.com"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 outline-none transition focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800"
               />
             </div>
 
-            {/* Password */}
             <div>
-              <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">
+              <label className="mb-2 block text-sm font-semibold">
                 Password
               </label>
+
               <input
                 type="password"
-                placeholder="Masukkan password"
                 required
-                className="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white placeholder:text-slate-400 outline-none focus:ring-2 focus:ring-blue-500 transition"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Masukkan password"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 outline-none transition focus:border-blue-500 dark:border-slate-700 dark:bg-slate-800"
               />
             </div>
 
-            <div className="flex justify-between items-center text-sm">
-              <label className="flex items-center gap-2 text-slate-600 dark:text-slate-400">
-                <input type="checkbox" className="accent-blue-600" />
-                Ingat saya
-              </label>
-              <a href="#" className="text-blue-600 hover:underline">
-                Lupa password?
-              </a>
-            </div>
+            {error && (
+              <div className="rounded-xl bg-red-50 p-3 text-sm text-red-600 dark:bg-red-950/30 dark:text-red-400">
+                {error}
+              </div>
+            )}
 
             <button
               type="submit"
-              className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 rounded-xl transition shadow-lg shadow-blue-600/20"
+              disabled={loading}
+              className="w-full rounded-xl bg-blue-600 py-3 font-bold text-white transition hover:bg-blue-700 disabled:opacity-60"
             >
-              Masuk
+              {loading ? 'Memproses...' : 'Masuk'}
             </button>
 
           </form>
 
-          <div className="text-center mt-7 text-sm text-slate-500 dark:text-slate-400">
+          <div className="mt-6 text-center text-sm text-slate-500">
             Belum punya akun?{' '}
-            <Link to="/register" className="text-blue-600 font-semibold hover:underline">
+            <Link
+              to="/register"
+              className="font-bold text-blue-600 hover:underline"
+            >
               Daftar sekarang
             </Link>
           </div>
 
         </div>
 
-        <Link to="/" className="block text-center text-sm text-slate-500 dark:text-slate-400 mt-6 hover:text-blue-600">
-          ← Kembali ke Beranda
+        <Link
+          to="/search"
+          className="mt-6 block text-center text-sm font-semibold text-slate-500 hover:text-blue-600"
+        >
+          ← Kembali mencari tempat parkir
         </Link>
 
       </div>
