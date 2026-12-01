@@ -30,6 +30,14 @@ export async function initPool() {
     poolMin: Number(process.env.DB_POOL_MIN ?? (process.env.VERCEL ? 0 : 2)),
     poolMax: Number(process.env.DB_POOL_MAX || 10),
     poolIncrement: Number(process.env.DB_POOL_INCREMENT || 1),
+    sessionCallback: async (connection, _requestedTag, callback) => {
+      try {
+        await connection.execute("ALTER SESSION SET TIME_ZONE = '+07:00'");
+        callback();
+      } catch (err) {
+        callback(err);
+      }
+    },
   };
 
   // Opsional: dukungan mTLS Wallet untuk Oracle Cloud Autonomous Database (serverless)
