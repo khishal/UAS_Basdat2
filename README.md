@@ -263,7 +263,7 @@ Sebelum menjalankan aplikasi, pastikan perangkat sudah memiliki:
 ### A. Clone Repository
 
 ```bash
-git clone [URL_REPOSITORY_GITHUB]
+git clone https://github.com/khishal/UAS_Basdat2.git
 ```
 
 Masuk ke folder project:
@@ -428,7 +428,7 @@ Dalam proses pengembangan ParkirTemu, beberapa hal yang dipelajari antara lain:
 
 ## 15. Penggunaan AI
 
-Dalam proses pengerjaan project ParkirTemu, kami menggunakan [nama tools AI yang digunakan] sebagai alat bantu untuk:
+Dalam proses pengerjaan project ParkirTemu, kami menggunakan ChatGPT, Gemini, dan Claude sebagai alat bantu untuk:
 
 - Membantu memahami konsep dan kode program.
 - Membantu mencari penyebab serta solusi ketika terjadi error.
@@ -437,12 +437,10 @@ Dalam proses pengerjaan project ParkirTemu, kami menggunakan [nama tools AI yang
 
 Penggunaan AI hanya sebagai alat bantu. Setiap hasil yang diberikan tetap diperiksa, dipahami, dan disesuaikan kembali dengan kebutuhan project.
 
-> Silakan sesuaikan bagian ini dengan penggunaan AI yang benar-benar dilakukan oleh kelompok.
-
 ## 16. Live Demo
 
-Saat ini aplikasi dijalankan secara lokal untuk keperluan pengembangan dan pengujian.
-**Live Demo:** https://github.com/khishal/UAS_Basdat2
+Aplikasi ParkirTemu telah di-deploy dan dapat diakses secara online melalui tautan berikut:
+**Live Demo:** https://basdatprakuas.vercel.app/
 
 ---
 
