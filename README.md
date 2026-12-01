@@ -224,7 +224,7 @@ Dokumentasi project tersedia di dalam folder `docs` dan `backend`.
 
 ERD menggambarkan struktur tabel database ParkirTemu, termasuk hubungan antar tabel yang digunakan dalam sistem.
 
-File: `docs/ERD_ParkirTemu.png`
+![ERD ParkirTemu](docs/ERD_ParkirTemu.png)
 
 ### B. Dokumentasi REST API
 
