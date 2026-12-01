@@ -3,6 +3,7 @@ import { useMemo, useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import Navbar from '../components/Navbar'
 import UserDashboardNav from '../components/UserDashboardNav'
+import { apiRequest, getToken, mapBookingFromApi, mapLocationsFromApi } from '../api/client'
 
 import {
   MapContainer,
@@ -13,16 +14,7 @@ import {
 } from 'react-leaflet'
 import {
   DEFAULT_PARKING_LOCATIONS,
-  PARKING_LOCATIONS_CHANGED_EVENT,
-  PARKING_LOCATIONS_STORAGE_KEY,
-  getParkingLocations,
-  getAvailableSlots,
 } from '../data/parkingLocations'
-import {
-  BOOKINGS_CHANGED_EVENT,
-  BOOKINGS_STORAGE_KEY,
-  getBookings,
-} from '../data/bookings'
 
 import markerIcon from 'leaflet/dist/images/marker-icon.png'
 import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png'
@@ -52,6 +44,13 @@ function formatPrice(price) {
   return `Rp${price.toLocaleString('id-ID')}/jam`
 }
 
+function getAvailableSlots(parking) {
+  if (parking.availableSlots === null || parking.availableSlots === undefined) {
+    return null
+  }
+  return Number(parking.availableSlots)
+}
+
 // Mengatur perpindahan peta saat kartu dipilih
 function MapController({ selectedParking }) {
   const map = useMap()
@@ -74,23 +73,11 @@ export default function SearchPage({ isDark, toggleTheme }) {
   const [vehicle, setVehicle] = useState('semua')
   const [area, setArea] = useState('semua')
   const [selectedParking, setSelectedParking] = useState(null)
-  const [parkingData, setParkingData] = useState(() => {
-    try {
-      return { locations: getParkingLocations(), error: '' }
-    } catch {
-      return {
-        locations: DEFAULT_PARKING_LOCATIONS,
-        error: 'Lokasi tambahan tidak dapat dimuat dari penyimpanan browser.',
-      }
-    }
+  const [parkingData, setParkingData] = useState({
+    locations: [],
+    error: '',
   })
-  const [bookings, setBookings] = useState(() => {
-    try {
-      return getBookings()
-    } catch {
-      return []
-    }
-  })
+  const [bookings, setBookings] = useState([])
   const [bookingError, setBookingError] = useState('')
   const parkingLocations = parkingData.locations
 
@@ -106,53 +93,42 @@ export default function SearchPage({ isDark, toggleTheme }) {
   const isLoggedIn = Boolean(currentUser)
 
   useEffect(() => {
-    const refreshLocations = () => {
-      try {
-        setParkingData({ locations: getParkingLocations(), error: '' })
-      } catch {
+    let active = true
+    apiRequest('/lokasi')
+      .then((res) => {
+        if (!active) return
+        setParkingData({
+          locations: mapLocationsFromApi(res.data || []),
+          error: '',
+        })
+      })
+      .catch(() => {
+        if (!active) return
         setParkingData({
           locations: DEFAULT_PARKING_LOCATIONS,
-          error: 'Lokasi tambahan tidak dapat dimuat dari penyimpanan browser.',
+          error: 'Gagal memuat lokasi dari server, menampilkan data cadangan.',
         })
-      }
-    }
-
-    const handleStorage = (event) => {
-      if (event.key === PARKING_LOCATIONS_STORAGE_KEY || event.key === null) {
-        refreshLocations()
-      }
-    }
-
-    window.addEventListener(PARKING_LOCATIONS_CHANGED_EVENT, refreshLocations)
-    window.addEventListener('storage', handleStorage)
-
+      })
     return () => {
-      window.removeEventListener(PARKING_LOCATIONS_CHANGED_EVENT, refreshLocations)
-      window.removeEventListener('storage', handleStorage)
+      active = false
     }
   }, [])
 
   useEffect(() => {
-    const refreshBookings = () => {
-      try {
-        setBookings(getBookings())
+    if (!getToken()) return
+    let active = true
+    apiRequest('/reservasi')
+      .then((res) => {
+        if (!active) return
+        setBookings((res.data || []).map(mapBookingFromApi))
         setBookingError('')
-      } catch {
-        setBookingError('Data booking tidak dapat dibaca. Coba muat ulang halaman.')
-      }
-    }
-
-    const handleStorage = (event) => {
-      if (event.key === BOOKINGS_STORAGE_KEY || event.key === null) {
-        refreshBookings()
-      }
-    }
-
-    window.addEventListener(BOOKINGS_CHANGED_EVENT, refreshBookings)
-    window.addEventListener('storage', handleStorage)
+      })
+      .catch(() => {
+        if (!active) return
+        setBookingError('')
+      })
     return () => {
-      window.removeEventListener(BOOKINGS_CHANGED_EVENT, refreshBookings)
-      window.removeEventListener('storage', handleStorage)
+      active = false
     }
   }, [])
 
@@ -194,10 +170,20 @@ export default function SearchPage({ isDark, toggleTheme }) {
 
   // Proses pemesanan
   const handleBooking = (parking) => {
-    if (getAvailableSlots(parking, bookings) === 0) {
+    if (parking.availableSlots === 0) {
       setBookingError('Tempat parkir ini sedang penuh. Silakan pilih lokasi lain.')
       return
     }
+
+    const chosenVehicle =
+      vehicle === 'motor' || vehicle === 'mobil'
+        ? vehicle
+        : parking.motorcycle
+          ? 'motor'
+          : 'mobil'
+
+    const tarifId =
+      chosenVehicle === 'motor' ? parking.motorTarifId : parking.carTarifId
 
     const booking = {
       id: crypto.randomUUID(),
@@ -205,7 +191,8 @@ export default function SearchPage({ isDark, toggleTheme }) {
       parkingId: parking.id,
       parkingName: parking.name,
       parkingAddress: parking.address,
-      vehicle,
+      vehicle: chosenVehicle,
+      tarifId,
       price: getPriceText(parking),
       userId: currentUser?.id,
       userName: currentUser?.name,

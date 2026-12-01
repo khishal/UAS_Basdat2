@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { getBookings, saveBooking } from '../data/bookings'
-import { getAvailableSlots, getParkingLocations } from '../data/parkingLocations'
+import { apiRequest, getToken } from '../api/client'
 
 const paymentMethods = [
   {
@@ -27,16 +26,7 @@ const paymentMethods = [
 export default function PaymentPage() {
   const [booking, setBooking] = useState(() => {
     try {
-      const pendingBooking = JSON.parse(localStorage.getItem('pendingBooking'))
-      if (!pendingBooking) return null
-
-      try {
-        return getBookings().find(
-          (savedBooking) => savedBooking.id === pendingBooking.id,
-        ) || pendingBooking
-      } catch {
-        return pendingBooking
-      }
+      return JSON.parse(localStorage.getItem('pendingBooking')) || null
     } catch {
       return null
     }
@@ -55,7 +45,7 @@ export default function PaymentPage() {
   })
   const [error, setError] = useState('')
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
     if (!booking || !selectedMethod || booking.paymentStatus === 'paid') {
       return
     }
@@ -68,76 +58,122 @@ export default function PaymentPage() {
 
     try {
       const currentUser = JSON.parse(localStorage.getItem('currentUser'))
-      if (!currentUser || currentUser.role !== 'user') {
+      if (!currentUser || currentUser.role !== 'user' || !getToken()) {
         setError('Silakan masuk sebagai pengguna untuk melanjutkan pembayaran.')
         return
       }
 
-      const savedBookings = getBookings()
-      const existingBooking = savedBookings.find(
-        (savedBooking) => savedBooking.id === booking.id,
+      const jenisId = booking.vehicle === 'mobil' ? 2 : 1
+
+      // 1. Pastikan pengguna memiliki kendaraan sesuai jenis
+      const kendaraanRes = await apiRequest('/kendaraan')
+      let kendaraan = (kendaraanRes.data || []).find(
+        (k) => Number(k.JENIS_KENDARAAN_ID) === jenisId,
       )
-      if (
-        existingBooking?.bookingStatus === 'cancelled' ||
-        existingBooking?.bookingStatus === 'completed'
-      ) {
-        setError('Booking ini sudah ditutup. Silakan buat booking baru.')
-        return
-      }
-      if (existingBooking?.paymentStatus === 'paid') {
-        setBooking(existingBooking)
-        setConfirmation('Pembayaran sudah lunas dan karcis booking ini sudah diterbitkan.')
-        setError('')
-        return
+      if (!kendaraan) {
+        const randNum = Math.floor(1000 + Math.random() * 9000)
+        const createKendaraan = await apiRequest('/kendaraan', {
+          method: 'POST',
+          body: JSON.stringify({
+            jenis_kendaraan_id: jenisId,
+            plat_nomor: `BL ${randNum} PT`,
+            merek: jenisId === 1 ? 'Motor Pribadi' : 'Mobil Pribadi',
+          }),
+        })
+        kendaraan = { KENDARAAN_ID: createKendaraan.data.kendaraan_id }
       }
 
-      const bookingToUpdate = existingBooking || booking
-      const parking = getParkingLocations().find(
-        (location) => String(location.id) === String(bookingToUpdate.parkingId),
+      // 2. Ambil slot TERSEDIA pada lokasi
+      const slotsRes = await apiRequest(
+        `/lokasi/${booking.parkingId}/slots?jenis_kendaraan_id=${jenisId}&status_slot=TERSEDIA`,
       )
-      if (!parking) {
-        setError('Lokasi parkir tidak ditemukan. Silakan pilih lokasi lain.')
-        return
-      }
-
-      if (!existingBooking && getAvailableSlots(parking, savedBookings) === 0) {
+      const availableSlot = (slotsRes.data || [])[0]
+      if (!availableSlot) {
         setError('Slot baru saja penuh. Silakan pilih lokasi parkir lain.')
         return
       }
 
+      // 3. Pastikan tarif_id tersedia
+      let tarifId = booking.tarifId
+      if (!tarifId) {
+        const detailRes = await apiRequest(`/lokasi/${booking.parkingId}`)
+        const matchTarif = (detailRes.data?.ketersediaan || []).find(
+          (k) => Number(k.JENIS_KENDARAAN_ID) === jenisId,
+        )
+        tarifId = matchTarif?.TARIF_ID
+      }
+
+      if (!tarifId) {
+        setError('Tarif untuk jenis kendaraan ini belum tersedia di lokasi tersebut.')
+        return
+      }
+
+      // 4. Buat reservasi di Oracle lewat SP_BUAT_RESERVASI
+      const now = new Date()
+      const end = new Date(now.getTime() + 2 * 60 * 60 * 1000)
+      const reservasiRes = await apiRequest('/reservasi', {
+        method: 'POST',
+        body: JSON.stringify({
+          kendaraan_id: kendaraan.KENDARAAN_ID,
+          slot_id: availableSlot.SLOT_ID,
+          tarif_id: tarifId,
+          waktu_mulai: now.toISOString(),
+          waktu_selesai: end.toISOString(),
+        }),
+      })
+
+      const reservasiId = reservasiRes.data.reservasi_id
+      const kodeReservasi = reservasiRes.data.kode_reservasi
       const isPaid = selectedMethod !== 'cash'
+
+      // 5. Jika non-tunai, langsung proses pembayaran atomik di Oracle
+      if (isPaid) {
+        const metodeRes = await apiRequest('/pembayaran/metode')
+        const metodeList = metodeRes.data || []
+        const targetTipe = selectedMethod === 'qris' ? 'QRIS' : 'VIRTUAL_ACCOUNT'
+        const matchedMetode =
+          metodeList.find((m) => m.TIPE_METODE === targetTipe) || metodeList[0]
+
+        if (matchedMetode) {
+          await apiRequest('/pembayaran', {
+            method: 'POST',
+            body: JSON.stringify({
+              reservasi_id: reservasiId,
+              metode_id: matchedMetode.METODE_ID,
+              jenis_pembayaran: 'BIAYA_RESERVASI',
+            }),
+          })
+        }
+      }
+
       const updatedBooking = {
-        ...bookingToUpdate,
-        id: bookingToUpdate.id || crypto.randomUUID(),
+        ...booking,
+        id: reservasiId,
+        bookingCode: kodeReservasi,
         userId: currentUser.id,
         userName: currentUser.name,
         userEmail: currentUser.email,
         paymentMethod: selectedMethod,
         paymentStatus: isPaid ? 'paid' : 'pending',
-        paymentCode: isPaid
-          ? undefined
-          : bookingToUpdate.paymentCode ||
-            `BYR-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
+        paymentCode: isPaid ? undefined : kodeReservasi,
         bookingStatus: 'confirmed',
         createdAt: booking.createdAt || new Date().toISOString(),
         ...(isPaid && {
-          ticketCode:
-            booking.ticketCode ||
-            `PT-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
-          ticketIssuedAt: booking.ticketIssuedAt || new Date().toISOString(),
+          ticketCode: kodeReservasi,
+          ticketIssuedAt: new Date().toISOString(),
         }),
       }
 
-      saveBooking(updatedBooking)
+      localStorage.removeItem('pendingBooking')
       setBooking(updatedBooking)
       setError('')
       setConfirmation(
         isPaid
-          ? `Pembayaran ${method.name} berhasil (simulasi). Booking diterima dan karcis otomatis diterbitkan.`
-          : `Booking otomatis diterima dan slot sudah dicadangkan. Kode bayar tunai: ${updatedBooking.paymentCode}. Karcis terbit setelah pembayaran dikonfirmasi owner.`,
+          ? `Pembayaran ${method.name} berhasil. Booking diterima dan karcis (${kodeReservasi}) otomatis diterbitkan.`
+          : `Booking diterima dan slot dicadangkan. Kode bayar tunai: ${kodeReservasi}. Karcis terbit setelah pembayaran dikonfirmasi pengelola.`,
       )
-    } catch {
-      setError('Pembayaran gagal dicatat. Periksa penyimpanan browser dan coba lagi.')
+    } catch (err) {
+      setError(err.message || 'Pembayaran gagal dicatat. Silakan coba lagi.')
     }
   }
 

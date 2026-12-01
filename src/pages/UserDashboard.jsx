@@ -2,12 +2,8 @@
 import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import UserDashboardNav from '../components/UserDashboardNav'
-import {
-  BOOKINGS_CHANGED_EVENT,
-  BOOKINGS_STORAGE_KEY,
-  getBookings,
-  printBookingTicket,
-} from '../data/bookings'
+import { apiRequest, getToken, mapBookingFromApi } from '../api/client'
+import { printBookingTicket } from '../data/bookings'
 
 export default function UserDashboard() {
   const [user] = useState(() => {
@@ -22,32 +18,27 @@ export default function UserDashboard() {
   const [ticketError, setTicketError] = useState('')
 
   useEffect(() => {
-    const refreshBookings = () => {
-      try {
-        setBookings(getBookings())
+    if (!getToken()) return
+    let active = true
+    apiRequest('/reservasi')
+      .then((res) => {
+        if (!active) return
+        setBookings((res.data || []).map(mapBookingFromApi))
         setBookingError('')
-      } catch {
-        setBookingError('Data pemesanan tidak dapat dibaca dari penyimpanan browser.')
-      }
-    }
-
-    const handleStorage = (event) => {
-      if (event.key === BOOKINGS_STORAGE_KEY || event.key === null) {
-        refreshBookings()
-      }
-    }
-
-    refreshBookings()
-    window.addEventListener(BOOKINGS_CHANGED_EVENT, refreshBookings)
-    window.addEventListener('storage', handleStorage)
+      })
+      .catch((err) => {
+        if (!active) return
+        setBookingError(
+          err.message || 'Data pemesanan tidak dapat dimuat dari server.',
+        )
+      })
 
     return () => {
-      window.removeEventListener(BOOKINGS_CHANGED_EVENT, refreshBookings)
-      window.removeEventListener('storage', handleStorage)
+      active = false
     }
   }, [])
 
-  const userBookings = bookings.filter((booking) => booking.userId === user?.id)
+  const userBookings = bookings
   const activeBookings = userBookings.filter(
     (booking) =>
       booking.bookingStatus === 'confirmed' ||

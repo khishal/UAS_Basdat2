@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
 import {
   CircleMarker,
@@ -6,22 +6,17 @@ import {
   TileLayer,
   useMapEvents,
 } from 'react-leaflet'
-import {
-  BOOKINGS_CHANGED_EVENT,
-  BOOKINGS_STORAGE_KEY,
-  getBookings,
-  printBookingTicket,
-  saveBooking,
-} from '../data/bookings'
-import {
-  PARKING_LOCATIONS_CHANGED_EVENT,
-  PARKING_LOCATIONS_STORAGE_KEY,
-  getAvailableSlots,
-  getParkingLocations,
-  saveParkingLocation,
-} from '../data/parkingLocations'
+import { printBookingTicket } from '../data/bookings'
+import { apiRequest, getToken, mapBookingFromApi, setToken } from '../api/client'
 import { reverseGeocode } from '../data/reverseGeocoding'
 import ProfileSettings from '../components/ProfileSettings'
+
+function getAvailableSlots(loc) {
+  if (loc.availableSlots !== undefined && loc.availableSlots !== null) {
+    return Number(loc.availableSlots)
+  }
+  return Number(loc.capacity || 0)
+}
 
 const createEmptyParkingForm = () => ({
   name: '',
@@ -82,59 +77,45 @@ export default function OwnerDashboard({
     status: 'idle',
     message: '',
   })
-  useEffect(() => {
-    const refreshBookings = () => {
-      try {
-        setBookings(getBookings())
-        setBookingError('')
-      } catch {
-        setBookingError('Data pemesanan tidak dapat dibaca dari penyimpanan browser.')
-      }
-    }
-
-    const handleStorage = (event) => {
-      if (event.key === BOOKINGS_STORAGE_KEY || event.key === null) {
-        refreshBookings()
-      }
-    }
-
-    refreshBookings()
-    window.addEventListener(BOOKINGS_CHANGED_EVENT, refreshBookings)
-    window.addEventListener('storage', handleStorage)
-
-    return () => {
-      window.removeEventListener(BOOKINGS_CHANGED_EVENT, refreshBookings)
-      window.removeEventListener('storage', handleStorage)
+  const refreshBookings = useCallback(async () => {
+    if (!getToken()) return
+    try {
+      const res = await apiRequest('/pengelola/reservasi')
+      setBookings((res.data || []).map(mapBookingFromApi))
+      setBookingError('')
+    } catch (err) {
+      setBookingError(err.message || 'Data pemesanan tidak dapat dimuat.')
     }
   }, [])
 
-  useEffect(() => {
-    const refreshLocations = () => {
-      try {
-        setLocations(
-          getParkingLocations().filter((location) => location.ownerId === ownerId),
-        )
-        setLocationError('')
-      } catch {
-        setLocationError('Data lokasi tidak dapat dibaca dari penyimpanan browser.')
-      }
-    }
-
-    const handleStorage = (event) => {
-      if (event.key === PARKING_LOCATIONS_STORAGE_KEY || event.key === null) {
-        refreshLocations()
-      }
-    }
-
-    refreshLocations()
-    window.addEventListener(PARKING_LOCATIONS_CHANGED_EVENT, refreshLocations)
-    window.addEventListener('storage', handleStorage)
-
-    return () => {
-      window.removeEventListener(PARKING_LOCATIONS_CHANGED_EVENT, refreshLocations)
-      window.removeEventListener('storage', handleStorage)
+  const refreshLocations = useCallback(async () => {
+    if (!getToken()) return
+    try {
+      const res = await apiRequest('/pengelola/lokasi')
+      const mapped = (res.data || []).map((row) => ({
+        id: row.LOKASI_ID,
+        ownerId,
+        name: row.NAMA_LOKASI,
+        address: row.ALAMAT,
+        area: row.KOTA,
+        position: [Number(row.LATITUDE), Number(row.LONGITUDE)],
+        capacity: Number(row.TOTAL_SLOT || 0),
+        availableSlots: Number(row.SLOT_TERSEDIA || 0),
+      }))
+      setLocations(mapped)
+      setLocationError('')
+    } catch (err) {
+      setLocationError(err.message || 'Data lokasi tidak dapat dimuat.')
     }
   }, [ownerId])
+
+  useEffect(() => {
+    refreshBookings()
+  }, [refreshBookings])
+
+  useEffect(() => {
+    refreshLocations()
+  }, [refreshLocations])
 
   useEffect(() => {
     if (!parkingForm.latitude || !parkingForm.longitude) return undefined
@@ -174,6 +155,7 @@ export default function OwnerDashboard({
   }, [parkingForm.latitude, parkingForm.longitude])
 
   const handleLogout = () => {
+    setToken('')
     localStorage.removeItem('currentUser')
     window.dispatchEvent(new Event('parkirTemuAuthChanged'))
     navigate('/', { replace: true })
@@ -187,7 +169,7 @@ export default function OwnerDashboard({
     }))
   }
 
-  const handleAddParkingLocation = (event) => {
+  const handleAddParkingLocation = async (event) => {
     event.preventDefault()
     setLocationError('')
 
@@ -237,96 +219,132 @@ export default function OwnerDashboard({
     }
 
     try {
-      saveParkingLocation({
-        id: crypto.randomUUID(),
-        ownerId,
-        name: parkingForm.name.trim(),
-        address: parkingForm.address.trim(),
-        area: parkingForm.area.trim(),
-        position: [latitude, longitude],
-        motorcycle: parkingForm.motorcycle,
-        car: parkingForm.car,
-        capacity,
-        priceMotor: parkingForm.motorcycle ? priceMotor : null,
-        priceCar: parkingForm.car ? priceCar : null,
-        priceInfo: 'Tarif per jam',
+      const katRes = await apiRequest('/lokasi/kategori')
+      const kategoriId = katRes.data?.[0]?.KATEGORI_ID || 1
+
+      const createdLok = await apiRequest('/pengelola/lokasi', {
+        method: 'POST',
+        body: JSON.stringify({
+          kategori_id: kategoriId,
+          nama_lokasi: parkingForm.name.trim(),
+          alamat: parkingForm.address.trim(),
+          kota: parkingForm.area.trim(),
+          latitude,
+          longitude,
+        }),
       })
+
+      const lokasiId = createdLok.data.lokasi_id
+
+      if (parkingForm.motorcycle) {
+        await apiRequest(`/pengelola/lokasi/${lokasiId}/tarif`, {
+          method: 'POST',
+          body: JSON.stringify({
+            jenis_kendaraan_id: 1,
+            tarif_per_jam: priceMotor,
+          }),
+        })
+      }
+
+      if (parkingForm.car) {
+        await apiRequest(`/pengelola/lokasi/${lokasiId}/tarif`, {
+          method: 'POST',
+          body: JSON.stringify({
+            jenis_kendaraan_id: 2,
+            tarif_per_jam: priceCar,
+          }),
+        })
+      }
+
+      const slotRequests = []
+      for (let i = 1; i <= capacity; i += 1) {
+        const jenisId =
+          parkingForm.motorcycle && parkingForm.car
+            ? i % 2 === 1
+              ? 1
+              : 2
+            : parkingForm.motorcycle
+              ? 1
+              : 2
+        const prefix = jenisId === 1 ? 'M' : 'C'
+        slotRequests.push(
+          apiRequest(`/pengelola/lokasi/${lokasiId}/slot`, {
+            method: 'POST',
+            body: JSON.stringify({
+              jenis_kendaraan_id: jenisId,
+              kode_slot: `${prefix}-${String(i).padStart(2, '0')}`,
+              area_lantai: 'Lantai 1',
+            }),
+          }),
+        )
+      }
+      await Promise.all(slotRequests)
+
       setParkingForm(createEmptyParkingForm())
       setAddressLookup({ status: 'idle', message: '' })
       setLocationError('')
-    } catch {
-      setLocationError('Lokasi gagal disimpan. Periksa penyimpanan browser dan coba lagi.')
+      await refreshLocations()
+    } catch (err) {
+      setLocationError(err.message || 'Lokasi gagal disimpan.')
     }
   }
 
-  const handleConfirmPayment = (booking) => {
+  const handleConfirmPayment = async (booking) => {
     if (booking.bookingStatus === 'cancelled') return false
 
     try {
-      saveBooking({
-        ...booking,
-        paymentStatus: 'paid',
-        ownerPaymentStatus: 'confirmed',
-        ticketCode:
-          booking.ticketCode ||
-          `PT-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
-        ticketIssuedAt: booking.ticketIssuedAt || new Date().toISOString(),
-        paymentConfirmedAt: new Date().toISOString(),
+      const metodeRes = await apiRequest('/pembayaran/metode')
+      const tunai =
+        (metodeRes.data || []).find((m) => m.TIPE_METODE === 'TUNAI') ||
+        metodeRes.data?.[0]
+
+      await apiRequest('/pembayaran', {
+        method: 'POST',
+        body: JSON.stringify({
+          reservasi_id: booking.id,
+          metode_id: tunai?.METODE_ID || 1,
+          jenis_pembayaran: 'BIAYA_RESERVASI',
+        }),
       })
+
+      await refreshBookings()
       setActionError('')
       setActionNotice('Pembayaran dikonfirmasi dan karcis berhasil diterbitkan.')
       return true
-    } catch {
-      setActionError('Konfirmasi pembayaran gagal disimpan. Silakan coba lagi.')
+    } catch (err) {
+      setActionError(err.message || 'Konfirmasi pembayaran gagal disimpan.')
       setActionNotice('')
       return false
     }
   }
 
-  const handleCheckIn = (event) => {
+  const handleCheckIn = async (event) => {
     event.preventDefault()
     const enteredTicketCode = ticketCodeInput.trim().toUpperCase()
     setActionNotice('')
 
-    if (enteredTicketCode.startsWith('BYR-')) {
-      const booking = bookings.find(
-        (item) => item.paymentCode?.toUpperCase() === enteredTicketCode,
-      )
-      if (!booking) {
-        setActionError('Kode pembayaran tidak ditemukan.')
-        return
-      }
+    const booking = bookings.find(
+      (item) =>
+        item.ticketCode?.toUpperCase() === enteredTicketCode ||
+        item.bookingCode?.toUpperCase() === enteredTicketCode,
+    )
+
+    if (!booking) {
+      setActionError('Kode reservasi / karcis tidak ditemukan.')
+      return
+    }
+
+    if (booking.paymentStatus !== 'paid') {
       if (booking.bookingStatus === 'cancelled' || booking.bookingStatus === 'completed') {
         setActionError('Booking ini sudah ditutup dan tidak dapat dibayar.')
         return
       }
-      if (booking.paymentStatus === 'paid') {
-        if (!booking.ticketCode) {
-          setActionError('Pembayaran sudah diterima, tetapi karcis belum tersedia.')
-          return
-        }
-        setTicketCodeInput(booking.ticketCode)
-        setActionError('')
-        setActionNotice(
-          `Pembayaran sudah dikonfirmasi. Kode karcis ${booking.ticketCode} terisi; tekan Check-in untuk melanjutkan.`,
-        )
-        return
-      }
-
-      if (handleConfirmPayment(booking)) {
+      if (await handleConfirmPayment(booking)) {
         setTicketCodeInput('')
       }
       return
     }
 
-    const booking = bookings.find(
-      (item) => item.ticketCode === enteredTicketCode,
-    )
-
-    if (!booking || booking.paymentStatus !== 'paid') {
-      setActionError('Karcis tidak ditemukan atau belum dibayar.')
-      return
-    }
     if (booking.bookingStatus === 'completed') {
       setActionError('Booking ini sudah selesai.')
       return
@@ -337,51 +355,43 @@ export default function OwnerDashboard({
     }
 
     try {
-      saveBooking({
-        ...booking,
-        bookingStatus: 'checked-in',
-        parkingStartedAt: booking.parkingStartedAt || new Date().toISOString(),
-      })
+      await apiRequest(`/reservasi/${booking.id}/checkin`, { method: 'POST' })
+      await refreshBookings()
       setTicketCodeInput('')
       setActionError('')
-    } catch {
-      setActionError('Check-in gagal disimpan. Silakan coba lagi.')
+      setActionNotice('Check-in berhasil dicatat.')
+    } catch (err) {
+      setActionError(err.message || 'Check-in gagal disimpan.')
     }
   }
 
-  const handleCompleteParking = (booking) => {
+  const handleCompleteParking = async (booking) => {
     if (
       booking.bookingStatus === 'completed' ||
       booking.bookingStatus === 'cancelled'
     ) return
 
     try {
-      saveBooking({
-        ...booking,
-        bookingStatus: 'completed',
-        ticketStatus: 'used',
-        ticketUsedAt: new Date().toISOString(),
-        completedAt: new Date().toISOString(),
-      })
+      await apiRequest(`/reservasi/${booking.id}/checkout`, { method: 'POST' })
+      await refreshBookings()
+      await refreshLocations()
       setActionError('')
       navigate('/owner-dashboard/history')
-    } catch {
-      setActionError('Penyelesaian parkir gagal disimpan. Silakan coba lagi.')
+    } catch (err) {
+      setActionError(err.message || 'Penyelesaian parkir gagal disimpan.')
     }
   }
 
-  const handleCancelBooking = (booking) => {
+  const handleCancelBooking = async (booking) => {
     if (booking.paymentStatus === 'paid') return
 
     try {
-      saveBooking({
-        ...booking,
-        bookingStatus: 'cancelled',
-        cancelledAt: new Date().toISOString(),
-      })
+      await apiRequest(`/reservasi/${booking.id}/batal`, { method: 'PATCH' })
+      await refreshBookings()
+      await refreshLocations()
       setActionError('')
-    } catch {
-      setActionError('Pembatalan booking gagal disimpan. Silakan coba lagi.')
+    } catch (err) {
+      setActionError(err.message || 'Pembatalan booking gagal disimpan.')
     }
   }
 
