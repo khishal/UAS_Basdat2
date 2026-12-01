@@ -13,9 +13,9 @@ let pool = null;
 export async function initPool() {
   if (pool) return pool;
 
-  const user = process.env.DB_USER;
-  const password = process.env.DB_PASSWORD;
-  const connectString = process.env.DB_CONNECT_STRING;
+  const user = process.env.DB_USER?.trim();
+  const password = process.env.DB_PASSWORD?.trim();
+  const connectString = process.env.DB_CONNECT_STRING?.trim();
 
   if (!user || !password || !connectString) {
     throw new Error(

@@ -14,8 +14,8 @@ function signToken(user) {
       email: user.email,
       peran: user.peran,
     },
-    process.env.JWT_SECRET,
-    { expiresIn: process.env.JWT_EXPIRES_IN || '1d' }
+    process.env.JWT_SECRET?.trim(),
+    { expiresIn: (process.env.JWT_EXPIRES_IN || '1d').trim() }
   );
 }
 

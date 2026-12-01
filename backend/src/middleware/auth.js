@@ -11,7 +11,7 @@ export function authenticate(req, res, next) {
   }
 
   const token = authHeader.split(' ')[1];
-  const secret = process.env.JWT_SECRET;
+  const secret = process.env.JWT_SECRET?.trim();
 
   if (!secret) {
     return next(new AppError('JWT_SECRET belum dikonfigurasi di server.', 500));
