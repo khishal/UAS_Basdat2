@@ -111,6 +111,13 @@ export default function OwnerDashboard({
 
   useEffect(() => {
     refreshBookings()
+    const interval = window.setInterval(refreshBookings, 15000)
+    const onFocus = () => refreshBookings()
+    window.addEventListener('focus', onFocus)
+    return () => {
+      window.clearInterval(interval)
+      window.removeEventListener('focus', onFocus)
+    }
   }, [refreshBookings])
 
   useEffect(() => {
@@ -323,7 +330,16 @@ export default function OwnerDashboard({
     const enteredTicketCode = ticketCodeInput.trim().toUpperCase()
     setActionNotice('')
 
-    const booking = bookings.find(
+    let currentBookings = bookings
+    try {
+      const latestRes = await apiRequest('/pengelola/reservasi')
+      currentBookings = (latestRes.data || []).map(mapBookingFromApi)
+      setBookings(currentBookings)
+    } catch {
+      // Fallback ke state yang ada jika fetch gagal
+    }
+
+    const booking = currentBookings.find(
       (item) =>
         item.ticketCode?.toUpperCase() === enteredTicketCode ||
         item.bookingCode?.toUpperCase() === enteredTicketCode,
