@@ -4,7 +4,7 @@ Aplikasi berbasis web untuk membantu pengguna menemukan lokasi parkir, melihat k
 
 ## Identitas Kelompok
 
-**Kelompok:** [Nomor/Nama Kelompok]
+**Kelompok:** 10
 
 | No. | Nama Anggota | NPM |
 |---|---|---|
