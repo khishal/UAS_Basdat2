@@ -23,14 +23,24 @@ export async function initPool() {
     );
   }
 
-  pool = await oracledb.createPool({
+  const poolConfig = {
     user,
     password,
     connectString,
-    poolMin: Number(process.env.DB_POOL_MIN || 2),
+    poolMin: Number(process.env.DB_POOL_MIN ?? (process.env.VERCEL ? 0 : 2)),
     poolMax: Number(process.env.DB_POOL_MAX || 10),
     poolIncrement: Number(process.env.DB_POOL_INCREMENT || 1),
-  });
+  };
+
+  // Opsional: dukungan mTLS Wallet untuk Oracle Cloud Autonomous Database (serverless)
+  if (process.env.DB_WALLET_PEM) {
+    poolConfig.walletContent = process.env.DB_WALLET_PEM;
+    if (process.env.DB_WALLET_PASSWORD) {
+      poolConfig.walletPassword = process.env.DB_WALLET_PASSWORD;
+    }
+  }
+
+  pool = await oracledb.createPool(poolConfig);
 
   return pool;
 }
