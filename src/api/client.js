@@ -119,7 +119,7 @@ export function mapBookingFromApi(row) {
   return {
     id: row.RESERVASI_ID,
     bookingCode: row.KODE_RESERVASI,
-    ticketCode: row.KODE_RESERVASI,
+    ticketCode: isPaid ? row.KODE_RESERVASI : undefined,
     paymentCode: !isPaid ? row.KODE_RESERVASI : undefined,
     parkingId: row.LOKASI_ID,
     parkingName: row.NAMA_LOKASI,

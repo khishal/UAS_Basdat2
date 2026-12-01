@@ -385,10 +385,11 @@ router.post('/:id/checkout', async (req, res, next) => {
 
     const checkoutData = await withTransaction(async (conn) => {
       const checkRes = await conn.execute(
-        `SELECT r.status_reservasi, rp.waktu_masuk,
+        `SELECT r.status_reservasi, r.waktu_mulai, r.estimasi_biaya,
+                rp.riwayat_id, rp.waktu_masuk,
                 t.tarif_per_jam, t.tarif_maks_harian
            FROM RESERVASI r
-           JOIN RIWAYAT_PARKIR rp ON rp.reservasi_id = r.reservasi_id
+           LEFT JOIN RIWAYAT_PARKIR rp ON rp.reservasi_id = r.reservasi_id
            JOIN TARIF t ON t.tarif_id = r.tarif_id
           WHERE r.reservasi_id = :reservasiId
             FOR UPDATE OF r.status_reservasi`,
@@ -397,18 +398,18 @@ router.post('/:id/checkout', async (req, res, next) => {
       );
 
       if (checkRes.rows.length === 0) {
-        throw new AppError('Data sesi parkir reservasi tidak ditemukan.', 404);
+        throw new AppError('Reservasi tidak ditemukan.', 404);
       }
 
       const row = checkRes.rows[0];
-      if (row.STATUS_RESERVASI !== 'AKTIF') {
+      if (!['AKTIF', 'DIKONFIRMASI'].includes(row.STATUS_RESERVASI)) {
         throw new AppError(
-          `Check-out hanya bisa dilakukan untuk reservasi berstatus AKTIF (saat ini: ${row.STATUS_RESERVASI}).`,
+          `Check-out hanya bisa dilakukan untuk reservasi berstatus DIKONFIRMASI atau AKTIF (saat ini: ${row.STATUS_RESERVASI}).`,
           400
         );
       }
 
-      const waktuMasuk = new Date(row.WAKTU_MASUK);
+      const waktuMasuk = new Date(row.WAKTU_MASUK || row.WAKTU_MULAI);
       const waktuKeluar = new Date();
       const durasiMenit = Math.max(
         1,
@@ -421,16 +422,28 @@ router.post('/:id/checkout', async (req, res, next) => {
         row.TARIF_MAKS_HARIAN
       );
 
-      await conn.execute(
-        `UPDATE RIWAYAT_PARKIR
-            SET waktu_keluar = SYSTIMESTAMP,
-                durasi_menit = :durasiMenit,
-                biaya_parkir = :biayaParkir,
-                status_sesi  = 'SELESAI'
-          WHERE reservasi_id = :reservasiId`,
-        { durasiMenit, biayaParkir, reservasiId },
-        { autoCommit: false }
-      );
+      if (row.RIWAYAT_ID) {
+        await conn.execute(
+          `UPDATE RIWAYAT_PARKIR
+              SET waktu_keluar = SYSTIMESTAMP,
+                  durasi_menit = :durasiMenit,
+                  biaya_parkir = :biayaParkir,
+                  status_sesi  = 'SELESAI'
+            WHERE reservasi_id = :reservasiId`,
+          { durasiMenit, biayaParkir, reservasiId },
+          { autoCommit: false }
+        );
+      } else {
+        await conn.execute(
+          `INSERT INTO RIWAYAT_PARKIR (
+             reservasi_id, waktu_masuk, waktu_keluar, durasi_menit, biaya_parkir, status_sesi
+           ) VALUES (
+             :reservasiId, SYSTIMESTAMP, SYSTIMESTAMP, :durasiMenit, :biayaParkir, 'SELESAI'
+           )`,
+          { reservasiId, durasiMenit, biayaParkir },
+          { autoCommit: false }
+        );
+      }
 
       await conn.execute(
         `UPDATE RESERVASI
